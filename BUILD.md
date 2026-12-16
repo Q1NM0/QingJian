@@ -1,0 +1,168 @@
+# 轻检 3.1.2
+
+这套 C# 源码可构建便携程序及当前账户安装版。目标为 Windows 10 或 11 桌面环境，.NET Framework 4.8 或 4.8.1。WPF 界面、图标与使用说明嵌入主程序，无需第三方包。编译、清理扫描和本机设备清单可离线运行。联网检查和安装驱动使用系统配置的 Windows 更新源，受本机策略和更新服务可用性限制。
+
+## 编译
+
+在 Windows 上打开 PowerShell 7，进入仓库根目录后运行下列命令。
+
+```powershell
+.\build.ps1
+```
+
+脚本调用 Windows 自带的 .NET Framework C# 编译器，输出 build\QingJian.exe。启动该文件即可。构建使用 AnyCPU 和 asInvoker 清单，编译和普通启动无需管理员权限。驱动安装要求管理员权限。普通权限下，用户点击“管理员复核”并确认后，程序通过 Windows 的 runas 请求授权，另开驱动复核窗口。
+
+如需构建安装版，使用下列命令。脚本先生成主程序，再将主程序嵌入安装程序。
+
+~~~powershell
+.\build.ps1 -Setup
+~~~
+
+分发便携版时，将主程序复制为“轻检.exe”，和“使用说明.txt”一起压缩即可。请勿打包本机报告、备份、测试输出或签名私钥。3.1.2 版使用自签名证书，Windows 默认不信任该证书。源代码重建不附带原始私钥，生成文件的校验值也会变化。分发前请自行核对签名与 SHA-256，通过可信渠道提供校验值。
+
+## 安装和数据目录
+
+- 首次安装可选本机固定盘上的父目录，安装助手追加 QingJian。如果所选文件夹已名为 QingJian，直接使用该目录。选盘符根目录时使用该盘的 Programs\QingJian。便携版直接解压。已安装的版本原位更新，更换安装路径前请先停用定时体检并关闭程序，运行与当前安装相同版本的原始安装包，点“迁移位置”，完成后可重新启用定时体检。
+- 安装版、便携版和定时体检共用当前账户的数据位置。默认目录为 %LOCALAPPDATA%\QingJian，自定义位置记录在 HKCU\Software\QingJian 的 DataDirectory 值中。请通过“设置与更新”→“数据存储位置”更换目录。
+- 切换前关闭其他轻检实例。选择本机固定盘上独立于程序目录的新建或空的专用目录，DataLocation.cs 复制并校验成功后立即切换。原目录留作备份。程序、各盘隔离文件、临时更新包和单独管理的发布密钥不随之迁移。自定义位置不可用时，交互启动可选择切回默认目录，记录不会自动合并。
+
+## 结构
+
+- App.cs、Main.xaml、Dialogs.cs、Cleanup.cs 提供界面、异步作业、筛选与确认流程。
+- Model.cs 管理扫描范围和结果。FileScanner.cs、AppCacheScanner.cs 与 FolderScanner.cs 分别处理常规文件、应用缓存和手动指定的文件夹。
+- DiskCatalog.cs 识别直接挂载、已就绪的本地固定卷并去重。DrivePanel.cs 负责选盘和按盘筛选。DriveJunkScanner.cs 只检查盘根 Temp、Tmp 里命名规则严格的旧文件，复核通过后可手动回收。FolderScanner.cs 也负责各盘只读文件分析和跨盘比对。
+- EmptyKeyScanner.cs 与 LeftoverScanner.cs 只读检测注册表项，复核时再次判断。RegistryGuard.cs 在事务中读取单个叶子键、备份原始值、校验文件并删除。同一进程可使用内存快照还原，不覆盖同名键。Recycle.cs 将复核后的文件移入隔离区或按用户选择交给 Windows 回收。
+- Report.cs 生成无脚本的 HTML 报告，报告和备份不随软件分发。
+
+## 总览、文件与系统维护
+
+- Overview.cs 负责总览、磁盘余量、深浅色切换、系统修复工具和体检摘要。日常体检按当前用户权限执行，保留最近 30 条摘要。定时体检由使用者手动启用，登录期间每天只检查，不执行清理或驱动更新。
+- 从 2.2 起，轻检默认在每次正常启动时后台读取固定站的签名清单。只有签名有效且版本高于本机时，才弹窗提供“一键更新”和“稍后再说”。启动检查不会下载或安装更新包，联网和验证失败时不弹窗。定时体检和驱动管理员复核跳过这项检查。
+- 在“设置与更新”中可关闭“启动时检查更新”，仍可在“总览”手动检查。ReleaseFeed.cs、FeedSignature.cs 和 OneClickUpdate.cs 处理版本查询、验证和更新。2.1 及以上版本可从总览手动检查并一键升级，2.0 及更早版本需先从下载页手动升级。
+- SafeStore.cs 保存当前账户设置、保护名单、操作记录和同盘隔离信息。文件默认移入隔离区，普通垃圾清理可改选 Windows 回收站。隔离前记录还原信息，使用当前账户的 DPAPI 保护元数据。隔离文件本体没有额外加密。恢复和永久清理前重新核验内容，恢复遇同名文件会停止。历史大小按逻辑字节统计。
+- StorageScan.cs、StorageFiles.cs 和 StoragePages.cs 提供空间分组、指定保留副本的重复文件处理、跨盘搬迁、聊天与游戏文件及失效快捷方式专项检查。搬迁先复制并核对文件正文的 SHA-256，再隔离原件。普通扫描中的个人文件仍仅供核对。
+- UpgradeApps.cs 读取桌面应用登记，交给 Windows 应用列表执行卸载，返回后复核登记、相关路径和候选目录。不会直接运行登记中的卸载命令。
+- HardwareInventory.cs 读取本地 WMI、DXGI 显卡显存和显示输出，支持导出离线配置报告。HardwareDiagnostics.cs 采样 CPU、物理内存、图形引擎和进程，按事件 ID 汇总启动速度和运行异常。HardwarePages.cs 负责四个工具窗口。传感器和事件记录依赖设备、驱动及访问权限，缺少信息时显示未取得。
+
+## 驱动检查与安装
+
+- DriverCenter.cs 管理独立的驱动界面、取消请求、筛选与记录。DriverInventory.cs 通过本机 WMI 读取 Win32_PnPEntity 和 Win32_PnPSignedDriver，合并设备状态和驱动版本。DriverReport.cs 生成独立的离线 HTML 报告，不单列硬件 ID 或设备实例 ID。
+- DriverSearch.cs 通过 Windows Update Agent 查询系统默认更新源，包含常规与可选驱动。用户首次进入驱动页只读取本机清单，点击“联网检查更新”才会查询更新源。没有候选包不能证明厂商没有发布更新版本。
+- DriverPolicy.cs 将候选包与本机硬件 ID、设备状态、驱动版本和日期比对。部分版本号取自更新标题，无法比较版本号时可能使用日期。仅兼容 ID 匹配、疑似固件、可能回退等项目仅供核对。本机设备清单或更新源查询结果不完整时禁止安装。
+- DriverReview.cs 处理权限、许可与逐项核对。命令行参数 --driver-review 仅传递更新标识和修订号供再次查询后预选。复核窗口必须由用户发起联网检查，再确认完整清单和许可条款。确认后程序重新查询更新源和本机清单，拒绝重复、指向同一设备或复核时发生变化的候选包。
+- DriverInstaller.cs 通过 Windows Update Agent 下载并安装已确认的单个驱动，不强制安装，不主动重启。DriverBatch 对所选更新逐项处理，遇到失败、重启要求或用户请求停止时不再处理后续项目。驱动安装不使用清理模块的注册表备份，也不会自动创建系统还原点。
+- UpgradeTools.cs 和 UpgradeInfo.cs 提供驱动分类与建议、厂商官方渠道、还原点状态及最近 100 条轻检驱动操作历史。检查还原点不能保证可成功恢复，请按需在 Windows 中创建并核实。
+- UpgradeBackup.cs 通过 Windows PnPUtil 导出第三方包并生成 SHA-256 清单。恢复前校验选中的 INF 及其配套文件，确认后请求管理员权限，由 Windows 判断实际适用设备及版本。恢复仅使用本机可信备份，校验清单本身不提供来源认证。
+
+## 制作更新包
+
+日常构建使用 build.ps1。公开版本保留上游更新地址与验证公钥。若要独立分发修改版，应使用自己的更新地址、发布密钥和程序标识，避免和原版混用。仓库不包含原发布者的私钥。以下步骤仅适用于持有原发布密钥的维护者。先同步 src/App.cs 与 setup/Setup.cs 的程序集版本号，并更新 app.manifest、界面文字与指南。用 PowerShell 7 运行以下命令生成本地发布目录。
+
+~~~powershell
+.\publish.ps1 -SignFeed
+~~~
+
+上述命令仅签署更新清单。清单签名私钥由当前用户的 DPAPI 保护，默认位于 %LOCALAPPDATA%\QingJianPublisher。若维护者另行指定了密钥目录，发布脚本使用 HKCU\Software\QingJian 下的 PublisherDirectory 值。密钥目录与 DataDirectory 独立，应放在项目和分发目录之外。不要重新初始化、替换或公开私钥。失去原私钥后已分发客户端不能验证新密钥签发的清单，需要通过可信渠道重新分发包含新公钥的程序。省略 -SignFeed 可以本地构建，但不能发布到现有一键更新渠道。
+
+## 3.1.2 的深色模式文字显示
+
+修复下拉框和列表选中项的文字对比度。切换深色和浅色模式后，检查“显示与性能”中收起和展开的下拉框，以及列表选中、悬停时的文字和背景。
+
+## 3.1.1 的安装进度与结果提示
+
+- 安装助手按实际步骤报告进度，提交变更前可取消。开始提交后需等待结束。成功后可以点“打开轻检”，取消与失败各有提示，失败原因可复制。
+- 在 build 下使用隔离样本验证首次安装、升级、取消和失败。检查快捷方式默认值与原选择、提交期间的取消限制、失败时旧版是否保留，以及成功后打开的程序路径和版本。
+
+- 在 build 中分别运行安装助手的 SetupTest 和 SetupUiTest。前者核对备份、提交、回滚和快捷方式，后者通过真实窗口按钮检查进度、取消、失败、重试与启动前核验。测试使用隔离目录，并替换账户登记、快捷方式创建和启动进程的操作。
+
+## 3.1 的新增模块与验证
+
+- ToolShelf.cs、Accent.cs 和 HealthCard.cs 负责首页、搜索、自定义工具、主题和数值诊断摘要。运行档位与扫描档位独立设置。默认轻量运行，极简运行跳过启动检查和定时任务。只有主动提醒模式在总览可见时使用定时器。
+- 文件工具增加可下钻的面积图、下载目录整理与游戏缓存筛选。AppMove.cs 读取软件列表并引导使用 Windows 移动应用。AppRemnants.cs 只读复查配置目录。恢复中心只接受本账户可核验、未被占用的原路径。重启后仅提供受限的空注册表项直接还原。
+- UpdateDistribution.cs 负责校验分享包、更新记录和连接诊断。安装助手会保留已有 .qjupdate 关联。便携版可用文件参数导入。发布时只将 site 中五个文件上传。
+- 在 build 中运行 MinimalTests、Safety31Tests、AppReviewTests、StoragePlusTests 和 DistributionTests。正式打包后向 DistributionTests 和 UpdateBundleTests 提供完整的 .qjupdate 路径，复核安装助手关联、手动检查和旧版升级。测试仅使用隔离数据。
+
+## 3.0 的新增模块与验证
+
+- Dashboard.cs、Capacity.cs、SpaceHistory.cs 管理显示、托盘、游戏模式、通知、目录变化和系统盘扫描。容量趋势与目录记录保存在当前数据目录。系统盘扫描使用独立范围，重新扫描延续该范围。
+- ScanControl.cs、DigestIndex.cs、CleanupBatch.cs 和 RecoveryCenter.cs 负责扫描控制、摘要复用、清理前清单及按批次还原。缓存仅辅助筛选，隔离重复文件前会重新核对内容。清单和摘要用当前账户 DPAPI 保护。永久清理不可撤销。
+- HardwareActions.cs、HardwareMaintenance.cs 和 UpgradeApps.cs 提供维护工具。WinGet 和网络连通性检查仅按需发起，不自动安装软件。系统保护、创建还原点与恢复使用 Windows 界面。
+- ReleaseFeed.cs、UpdateTools.cs 支持可选的备用 signed.txt、离线更新、历史管理和便携版恢复。离线包只容纳 signed.txt、QingJianSetup.exe、QingJian.zip。三者必须来自同一签名版本，按 ZIP 格式打包为 .qjupdate。安装助手管理迁移和上一版本的恢复，不迁移用户数据。
+- 在 build 目录中运行 DashboardTests、ScanUpgradeTests、ServiceTests、UpdateBundleTests 等隔离测试。生成交付包后附上 .qjupdate 路径再运行 UpdateBundleTests。验证同版和低版本不能覆盖当前程序，校验失败时不能继续安装。
+
+## Windows 正式代码签名
+
+普通编译无需安装签名工具。要核对或使用 Windows 代码签名，可从 [Windows SDK](https://developer.microsoft.com/windows/downloads/windows-sdk/) 安装 x64 签名工具。脚本会验证工具的微软签名。
+
+取得公信机构签发的代码签名证书后，按签发机构说明将证书关联到当前用户或本机的“个人”证书库。硬件令牌需连接并安装厂商组件。此流程适用于 Windows 证书库可用的签名密钥。仅提供独立 API 的云签名服务需要单独对接。不要导出私钥，不要把 PIN 或密码写入脚本或发给他人。
+
+在 PowerShell 7 中进入本文件所在目录，先运行检查。没有证书时可以只做检查，不会签署文件或购买服务。
+
+~~~powershell
+.\check-signing.ps1
+~~~
+
+根据输出核实发布者及有效期。确认这是自己授权使用的证书后，再用它的 40 位公开指纹执行正式签名。首次切换正式签名要先递增程序版本，不要覆盖已发布的相同版本。
+
+~~~powershell
+$id = (Read-Host '请输入已核对的证书指纹').Trim()
+.\check-signing.ps1 -SigningThumbprint $id
+$release = .\publish.ps1 -SignFeed -SigningThumbprint $id
+~~~
+
+脚本先签主程序，再将它嵌入安装助手并签署安装助手。两处签名均使用 SHA-256，向 [DigiCert 时间戳服务](https://knowledge.digicert.com/general-information/rfc3161-compliant-time-stamp-authority-server) 请求 RFC 3161 时间戳。硬件令牌若要求 PIN，仅在厂商本机对话框里授权。脚本检查签名身份、Windows 信任状态、时间戳和 [SignTool 验证结果](https://learn.microsoft.com/zh-cn/windows/win32/seccrypto/signtool)，失败时停止。正式包验证后才计算更新清单。保留本地 windows-signer.txt 供打包复核，不把它上传到网站。
+
+-Certificate 参数留给开发时的自签名测试。正式签名后继续沿用发布者身份，不要因校验异常而退回自签名。Windows 本机信任状态不代表每台电脑都信任该身份。新程序仍可能出现 [SmartScreen 提醒](https://learn.microsoft.com/zh-cn/windows/apps/package-and-deploy/smartscreen-reputation)。
+
+脚本只做本地打包。web 子目录中 QingJianSetup.exe、QingJian.zip、latest.txt、signed.txt 四个文件应与更新过的下载首页一起作为同一版本部署到 [原站](https://qingjian-updates.mighty-cream-5687.chatgpt.site)。首页可用 site-index.html 模板，替换版本、两个校验值、清单链接和升级说明。只发布这些文件。部署前后均要核验两个包和清单。
+
+signed.txt 依次包含四段版本号、安装包 SHA-256、便携包 SHA-256、主程序 SHA-256 和发布者签名。latest.txt 保留前三行供旧版查询。固定站、用户明确配置的备用站和离线包都必须通过同一发布公钥验证，升级版本必须高于本机。“其他地址”仅允许手动下载。站点需支持无凭据、无重定向的 HTTPS 直链，清单不超过 1 KB，单个下载包不超过 32 MB。程序仅在用户选择更新后才下载和替换文件。
+
+## 开发测试
+
+编译测试时传入测试类名，进入 build 目录后运行测试。
+
+```powershell
+.\build.ps1 -Test FileScannerTests
+Push-Location .\build
+try { .\FileScannerTests.exe } finally { Pop-Location }
+```
+
+测试程序和样本仅用于开发，无需随便携版分发。
+
+- FileScannerTests、AppCacheScannerTests、DriveJunkScannerTests、FolderScannerTests、ReportTests 使用人工样本。GuardTests 还在内存中验证 UTC 时区注册表数据的只读序列化。
+- DiskCatalogTests、EmptyKeyScannerTests、LeftoverScannerTests 与 DesktopTests 包含本机只读检查。DesktopTests 在当前工作目录生成截图和图标，请先切换到 build 子目录再运行该测试，以免覆盖源码目录的图标。
+- TransactionTests 用独立事务测试临时项的备份、删除、还原和同名冲突，最后回滚并核对测试项不存在，不提交任何测试注册表变更。
+- MaintenanceTests 测试版本对比、地址解析、下载校验与防覆盖。加 --live 仅读取系统任务信息并在内存中生成任务定义，在测试目录写入体检结果。不会注册实际任务。
+- FeedSignatureTests 可传入 signed.txt 路径校验签名和异常输入。ChannelTests 可传入本次发布的 web 目录做本地验证，或传入 --live 验证线上清单和两个包。它不会启动安装程序。
+- StartupUpdateTests 使用隔离设置验证离线启动、关闭检查、取消和手动检查。传入 signed.txt 路径可验证版本比较、弹窗和请求复用。用较低版本号的测试副本验证新版提醒，测试只点击“稍后再说”。
+- DataLocationTests 和 PathUiTests 分别验证数据目录切换和路径设置界面。请从 build 目录运行，使用隔离样本，不要用实际用户数据测试。
+- DriverInventoryTests 默认验证模拟清单。加上 --live 参数可额外只读查询本机 WMI，控制台只输出统计值。DriverReportTests 使用人工样本验证报告输出。
+- DriverSearchTests、DriverPolicyTests、DriverInstallerTests 使用模拟更新数据和接口验证查询、匹配、许可、失败和重启处理。它们不访问在线更新源，也不下载或安装真实驱动。通过模拟测试无法证明特定电脑上的安装一定成功。
+- HardwareTests 默认使用模拟数据检查负载、设备状态、启动日志解析和报告编码。可加 --live 读取本机汇总值，或加 --ui 只读测试四个窗口的加载与关闭。
+- StorageTests、VaultTests 使用临时样本检查文件分组、复核、保护名单、隔离、还原、同名冲突、内容变化和永久清理等情况。测试会创建沙箱文件，请在 build 子目录运行。
+- UpgradeTests 使用模拟备份文件、操作记录和应用登记，验证清单校验、驱动分类、厂商匹配和卸载后复核逻辑。不会运行卸载程序或操作实际驱动。
+
+## 安装助手的隔离测试
+
+可在仓库根目录运行下列命令，编译并测试安装助手。测试使用独立的样本目录和模拟回调，不会更改本机的安装登记或快捷方式。
+
+~~~powershell
+.\tests\Test-Setup.ps1
+~~~
+
+可选的 Windows 签名流程测试需要安装 Windows SDK 的 SignTool。运行命令为 .\tests\WindowsSigning.Tests.ps1。
+
+## 相关 Windows 接口
+
+- [回收文件](https://learn.microsoft.com/en-us/windows/win32/api/shobjidl_core/nf-shobjidl_core-itransfersource-recycleitem)
+- [在事务中打开键](https://learn.microsoft.com/en-us/windows/win32/api/winreg/nf-winreg-regopenkeytransactedw)
+- [在事务中删除单个键](https://learn.microsoft.com/en-us/windows/win32/api/winreg/nf-winreg-regdeletekeytransactedw)
+- [Windows 设置入口](https://learn.microsoft.com/en-us/windows/apps/develop/launch/launch-settings)
+- [Windows 驱动器分类](https://learn.microsoft.com/en-us/windows/win32/api/fileapi/nf-fileapi-getdrivetypew)
+- [Windows 如何选择设备驱动](https://learn.microsoft.com/en-us/windows-hardware/drivers/install/how-windows-selects-a-driver-for-a-device)
+- [Windows Update Agent 驱动更新接口](https://learn.microsoft.com/en-us/windows/win32/api/wuapi/nn-wuapi-iwindowsdriverupdate)
+- [Windows Update Agent 查询、下载与安装流程](https://learn.microsoft.com/en-us/windows/win32/wua_sdk/searching--downloading--and-installing-updates)
+- [显卡专用显存字段](https://learn.microsoft.com/en-us/windows/win32/api/dxgi/ns-dxgi-dxgi_adapter_desc1)
+- [存储可靠性计数器](https://learn.microsoft.com/en-us/windows-hardware/drivers/storage/msft-storagereliabilitycounter)
+- [Windows 图形引擎负载](https://devblogs.microsoft.com/directx/gpus-in-the-task-manager/)

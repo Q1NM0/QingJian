@@ -1,0 +1,44 @@
+# Local build outputs and test fixtures
+/build/
+/bin/
+/obj/
+/tools/
+/outputs/
+/artifacts/
+/.vs/
+*.exe
+*.dll
+*.pdb
+*.user
+*.suo
+*.log
+*.tmp
+*.zip
+*.tar
+*.qjupdate
+*.qj-version
+*.bak
+*.reg
+*.dmp
+*.etl
+*.lnk
+*.html.report
+.env
+.env.*
+# Local installation and user data
+/Backups/
+/Updates/
+/QingJian.install
+/Quarantine/
+/QingJianPublisher/
+/tests/PrivateHiveTests.cs
+# Never commit publishing credentials or key material
+*.pfx
+*.p12
+*.pem
+*.key
+*.pvk
+*.snk
+*.dpapi
+*.cer
+*.crt
