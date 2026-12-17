@@ -118,6 +118,18 @@ $release = .\publish.ps1 -SignFeed -SigningThumbprint $id
 
 signed.txt 依次包含四段版本号、安装包 SHA-256、便携包 SHA-256、主程序 SHA-256 和发布者签名。latest.txt 保留前三行供旧版查询。固定站、用户明确配置的备用站和离线包都必须通过同一发布公钥验证，升级版本必须高于本机。“其他地址”仅允许手动下载。站点需支持无凭据、无重定向的 HTTPS 直链，清单不超过 1 KB，单个下载包不超过 32 MB。程序仅在用户选择更新后才下载和替换文件。
 
+## Windows 自动回归
+
+每次推送、拉取请求和手动触发 Windows CI 时，先用 `build.ps1 -Setup` 编译未签名的主程序和安装助手，再用 `-Test` 逐项编译 [测试脚本](tests/Invoke-CI.ps1) 中列出的用例，在 `build` 目录运行。可在 Windows 的 PowerShell 7.2 及以上版本中从仓库根目录复现。
+
+```powershell
+.\tests\Invoke-CI.ps1
+```
+
+驱动测试使用模拟数据和接口，清单验签使用内置样本。StoragePlusTests 只运行 `--data-only`，其他用例均不传参数。新增用例前需核对默认入口和副作用。需要桌面交互、真实设备、联网、注册表事务或发布凭据的检查留给人工验证。流程不启动主程序或安装助手，不签名、不发布。
+
+单次编译或运行超过 120 秒即判失败。测试失败后继续检查其余用例，最后汇总失败项。失败时可在对应的 Actions 运行页下载 `windows-ci-logs-*`，保留 14 天。先看 `summary.log`，再检查对应的标准输出和错误日志。本地日志在 `artifacts\qingjian-ci-logs`，测试样本留在 `build`，均无需提交。
+
 ## 开发测试
 
 编译测试时传入测试类名，进入 build 目录后运行测试。
