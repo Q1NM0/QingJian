@@ -89,6 +89,7 @@ namespace QingJian
             public readonly List<string> Failed = new List<string>();
             public string Backup,Delta;
             public VolumeDelta Comparison;
+            public RemovalReview Review;
         }
 
         // The shell must run on an STA. The UI works on a frozen set of checked rows until this finishes.
@@ -140,6 +141,17 @@ namespace QingJian
                             handled++;
                         }
                     }
+                    result.Review=RemovalReview.Check(result.Done,new HistoryProbe());
+                    if(result.Review.Checked>0)
+                    {
+                        result.Notes.Add(result.Review.Summary);
+                        foreach(string key in result.Review.Returned)
+                        {
+                            result.Notes.Add("删除后再次出现，已保留    "+key);
+                            SafeStore.Log("空项再次出现",key);
+                        }
+                        foreach(string key in result.Review.Unknown)result.Notes.Add("无法核实删除后的状态    "+key);
+                    }
                     result.Delta=delta.Report();
                     result.Notes.Add(result.Delta);
                     SafeStore.Log("清理结果",result.Delta);
@@ -172,7 +184,7 @@ namespace QingJian
             batch = true;
             foreach (var item in ctx.Results)
             {
-                if(item.Category==Category.EmptyKey && item.AutoPick && item.Selected)
+                if(item.Category==Category.EmptyKey && item.Selected)
                     item.Protect("需重扫","本次未处理，需重新扫描后核实。");
                 item.Selected=false;
             }
@@ -186,6 +198,8 @@ namespace QingJian
             var ui = new Sheet(this, stopped > 0 ? "已停止处理" : "处理结果", 560);
             int recycled = result.Done.Count(f => f.Category == Category.Junk);
             ui.Note(String.Format((isolate?"移入隔离区":"移入回收站")+" {0:N0} 个文件    ·    备份并删除 {1:N0} 个注册表项", recycled, result.Done.Count - recycled), true);
+            if(result.Review.Checked>0)ui.Note(result.Review.Summary,result.Review.Returned.Count>0);
+            if(result.Review.Returned.Count>0)ui.Readable(String.Join("\r\n",result.Review.Returned.Take(10)),100);
             AddSpaceResult(ui,result.Comparison);
             if (recycled > 0) ui.Note(isolate?"在「隔离区」中可以批量还原或彻底清理文件。":"请在回收站中核对文件。需要恢复时，右键选择「还原」。");
             if (result.Backup != null) { ui.Note("注册表备份目录", true); ui.Readable(result.Backup); }

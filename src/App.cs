@@ -18,7 +18,7 @@ using Microsoft.Win32;
 [assembly: AssemblyTitle("轻检")]
 [assembly: AssemblyDescription("电脑维护助手")]
 [assembly: AssemblyProduct("轻检")]
-[assembly: AssemblyVersion("3.1.6.0")]
+[assembly: AssemblyVersion("3.1.7.0")]
 [assembly: System.Runtime.InteropServices.ComVisible(false)]
 
 namespace QingJian
@@ -367,7 +367,10 @@ namespace QingJian
                 ctx.Operations.Count != 0 ? "处理结束" : ctx.Options.MultiDrive ? "磁盘扫描完成" : "扫描完成";
             int count = ctx.Results.Count;
             if (personal && ctx.Visited == 0 && ctx.Skipped > 0) heading = "未能检查所选目录";
-            Txt("Summary").Text = heading + (count == 0 ? (ctx.Skipped > 0 ? "，请查看检查记录" : "，当前没有待核对项") : "，" + count.ToString("N0") + " 项待核对");
+            int protectedKeys=ctx.Results.Count(f=>f.ProtectedKey);
+            Txt("Summary").Text = heading + (count == 0 ? (ctx.Skipped > 0 ? "，请查看检查记录" : "，当前没有待核对项") :
+                (count>protectedKeys?"，"+(count-protectedKeys).ToString("N0")+" 项待核对":"")+
+                (protectedKeys>0?"，"+protectedKeys.ToString("N0")+" 项已保护":""));
             Txt("SummaryLine").Text = String.Format("检查 {0:N0} 处    ·    文件合计 {1}    ·    跳过 {2:N0} 处", ctx.Visited, Format.Size(ctx.Results.Sum(f => f.Bytes ?? 0)), ctx.Skipped);
             if (ctx.Options.MultiDrive)
             {
@@ -396,7 +399,8 @@ namespace QingJian
             shown = ctx.Results.Where(f =>
                 (tab == 0 || tab == Picked && f.Selected || tab < Picked && tab == 1 + (int)f.Category) &&
                 (location == null || f.Path.StartsWith(location,StringComparison.OrdinalIgnoreCase)) &&
-                (q == "" || Has(f.Title, q) || Has(f.Path, q) || Has(f.Reason, q) || Has(f.Type, q))).ToList();
+                (q == "" || Has(f.Title, q) || Has(f.Path, q) || Has(f.Reason, q) || Has(f.Type, q) ||
+                    Has(f.Badge,q) || Has(f.ReviewNote??"",q))).ToList();
             for (int i = 0; i < tabNames.Length; i++)
             {
                 Button b = Btn(tabNames[i]);
@@ -430,7 +434,7 @@ namespace QingJian
         void UpdateCount()
         {
             int count = 0, visibleCount = 0, eligible = 0, recommended = 0, selectedRecommended = 0;
-            int inUse=0,registry=0,tracked=0,historical=0,recent=0;
+            int inUse=0,registry=0,tracked=0,historical=0,recent=0,protectedKeys=0,returned=0;
             long bytes = 0;
             foreach (var f in ctx.Results)
             {
@@ -441,6 +445,8 @@ namespace QingJian
                     else tracked++;
                 }
                 if(f.KeyBadge=="近期变动")recent++;
+                if(f.ProtectedKey)protectedKeys++;
+                if(f.KeyBadge=="再次出现")returned++;
                 if (f.InUse) inUse++;
                 if (f.Category==Category.EmptyKey || f.Category==Category.Leftover) registry++;
                 if (f.Selected) { count++; bytes += f.Bytes ?? 0; }
@@ -467,16 +473,17 @@ namespace QingJian
             int keyCount=tracked+historical;
             string keyInfo=keyCount+" 个空项（历史遗留 "+historical+"，跟踪卸载 "+tracked+"）";
             string hold=recent>0?recent+" 个空项近期有变动。点「详情」查看复查时间。":"";
+            string preserved=protectedKeys+" 个空项已保护"+(returned>0?"，其中 "+returned+" 个删除后再次出现":"")+"。点「详情」查看原因。";
             Txt("TableNote").Foreground = Paint(hidden ? "#9A550C" : "#546E7A");
             Txt("TableNote").Text = hidden ? "有 " + (count - visibleCount).ToString("N0") + " 个已选项不在当前列表中。删除前请查看「已选」。" :
-                tab == 2 ? (keyCount>0?"推荐 "+keyInfo+"。点「详情」核对依据。":recent>0?hold:"暂无推荐空项。点击「详情」查看软件关联和保留原因。") :
+                tab == 2 ? (keyCount>0?"推荐 "+keyInfo+"。点「详情」核对依据。":protectedKeys>0?preserved:recent>0?hold:"暂无推荐空项。点击「详情」查看软件关联和保留原因。") :
                 tab == 3 ? "程序更新或搬迁也可能导致路径失效，请先核对。" :
                 onlyRecommended ? "已选中 "+recommended.ToString("N0")+" 项推荐"+(keyCount>0?"，含 "+keyInfo+"。":"，均已自动核实。")+"删除前请核对。" :
                 count>0 ? "已自定义勾选。请在「已选」中核对文件和注册表项。" :
                 recommended>0 ? "当前未勾选。点击「仅选推荐」可恢复 "+recommended.ToString("N0")+" 项推荐。" :
                 ctx.Results.Count==0 ? "本次没有可勾选的项目。" :
                 "暂无推荐项。"+(inUse>0?inUse.ToString("N0")+" 个文件占用中。":"")+
-                    (recent>0?hold:registry>0?registry.ToString("N0")+" 个注册表项未满足推荐条件。点击「详情」查看依据。":"点击「详情」查看核实依据。");
+                    (protectedKeys>0?preserved:recent>0?hold:registry>0?registry.ToString("N0")+" 个注册表项未满足推荐条件。点击「详情」查看依据。":"点击「详情」查看核实依据。");
             if (!hidden && ctx.Options.MultiDrive && tab == 4)
                 Txt("TableNote").Text = "文件分析仅供查看。点击「详情」定位文件或核对重复文件的参照路径。";
             if (ctx.Options.Folder != null || (ctx.Options.MultiDrive && !ctx.Options.Junk && !ctx.Options.EmptyKey && !ctx.Options.Leftover))

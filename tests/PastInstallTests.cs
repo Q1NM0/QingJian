@@ -61,6 +61,28 @@ namespace QingJian
         static void ChromeCases(Finding row)
         {
             Check(row.Risk=="高" && row.HistoryEvidence!=null && Recheck(row,new History()),"explicit high risk with matching history");
+            var usage=new EmptyKeyUsage(Clear,new EmptyKeyReceipt[0],new History(),Now,new DeletedKeyIndex(),
+                new EmbeddedBrowser("检测到 NVIDIA App 的内置 Chromium，可能使用此项。"));
+            var old=Scan(new History());
+            usage.Assess(old);
+            old.Selected=true;
+            Check(!old.Selected && !old.Selectable && !old.AutoPick && old.ReviewNote.Contains("NVIDIA App") &&
+                !usage.StillMatches(row),"embedded browser overrides historical recommendation, even after a week");
+            var again=Scan(new History());
+            var gone=new DeletedKeyIndex(Chrome,Now.AddDays(-40),false);
+            var repeat=new EmptyKeyUsage(Clear,new EmptyKeyReceipt[0],new History(),Now,gone);
+            repeat.Assess(again);
+            again.Selected=true;
+            Check(again.ProtectedKey && !again.Selected && again.Badge=="再次出现" && !repeat.StillMatches(row),
+                "one documented deletion vetoes both manual and automatic repeats indefinitely");
+            var refreshed=Scan(new History());
+            new EmptyKeyUsage(Clear,new EmptyKeyReceipt[0],new History(),Now,new DeletedKeyIndex(Chrome,Now.AddDays(-4),true)).Assess(refreshed);
+            Check(refreshed.Badge=="已还原" && !refreshed.Selected,"protect restored key");
+            Check(!usage.AllowsRemoval(row),"previously recommended before component arrived");
+            var manual=new Finding(Category.EmptyKey,"Extensions",Chrome,"",null,Now.ToLocalTime()){Selected=true};
+            Check(!usage.AllowsRemoval(manual) && !repeat.AllowsRemoval(manual),"manual selection gets fresh protection check");
+            Check(new EmptyKeyUsage(Clear,new EmptyKeyReceipt[0],new History(),Now).AllowsRemoval(manual),
+                "unrelated manual review policy preserved");
             var hosts=new History{Hosts=true};
             Check(Scan(hosts).ReviewNote.Contains("通信配置") && !Recheck(row,hosts),"changed neighboring configuration, re-evaluate");
             Check(!Scan(hosts,@"HKCU\SOFTWARE\Google\Chrome\NativeMessagingHosts").AutoPick,"do not touch messaging registrations");

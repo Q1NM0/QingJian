@@ -289,6 +289,8 @@ namespace QingJian
             if(busy || driverWorking || reviewOnly)return;
             var ui=new Sheet(this,"更新日志与版本历史",650);
             ui.Note("本机版本 "+ReleaseFeed.Current.ToString(3)+"    ·    随程序附带的发布记录");
+            ui.Note("3.1.7    保护软件会重新创建的空项",true);
+            ui.Note("卸载 Chrome 后，其他软件的内置浏览器仍可能使用它的扩展配置。轻检会核对组件信息，并在删除后和下次扫描时检查同一路径。再次出现、已还原或组件可能用到的空项只供查看。点「详情」查看依据。");
             ui.Note("3.1.6    识别以前卸载的软件留下的空项",true);
             ui.Note("不用提前跟踪卸载。对 Chrome 的扩展空项和部分桌面软件，轻检会比对旧程序记录、安装目录、登记和进程。证据充分且至少 24 小时未写入时，自动勾选「历史遗留」。点「详情」看依据和复查时间。删除前仍需确认并备份。");
             ui.Note("3.1.5    核对空注册表项与软件的关联",true);

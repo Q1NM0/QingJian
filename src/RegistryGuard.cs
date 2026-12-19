@@ -90,13 +90,24 @@ namespace QingJian
             }
         }
         static readonly int View = Environment.Is64BitOperatingSystem ? 0x100 : 0;
+        // A guard belongs to one confirmed batch only. Never reuse the scan's evidence.
+        DeletedKeyIndex removed;
+        EmptyKeyUsage manual;
+        bool Allowed(Finding item)
+        {
+            if(RegistryIgnore.Load(true).Contains(item.Path))return false;
+            var token=System.Threading.CancellationToken.None;
+            if(removed==null)removed=DeletedKeyIndex.Read(token);
+            if(item.Recommended || item.KeyEvidence!=null || item.HistoryEvidence!=null || EmbeddedBrowser.Applies(item.Path))
+                return EmptyKeyUsage.Read(token,removed).AllowsRemoval(item);
+            if(manual==null)manual=EmptyKeyUsage.Read(token,removed);
+            return manual.AllowsRemoval(item);
+        }
 
         internal void Remove(Finding item)
         {
-            if(item!=null && item.Category==Category.EmptyKey && (item.Recommended || item.KeyEvidence!=null || item.HistoryEvidence!=null) &&
-                (!item.AutoPick || RegistryIgnore.Load(true).Contains(item.Path) ||
-                !EmptyKeyUsage.Read(System.Threading.CancellationToken.None).StillMatches(item)))
-                throw new IOException("软件关联、保护状态或核实依据已变化，已保留此项。请重新扫描。");
+            if(item!=null && item.Category==Category.EmptyKey && !Allowed(item))
+                throw new IOException("软件关联、重建记录或保护状态已变化，已保留此项。请重新扫描。");
             if (item == null || item.InspectOnly || !item.Selected || !item.ModifiedLocal.HasValue ||
                 !(item.Category == Category.EmptyKey ? EmptyKeyScanner.CanRemove(item)
                   : item.Category == Category.Leftover && LeftoverScanner.CanRemove(item)))

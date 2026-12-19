@@ -79,10 +79,18 @@ namespace QingJian
             }
         }
         internal bool InUse { get {return lockReason=="占用中";} }
+        internal bool ProtectedKey {get;private set;}
+        internal void PreserveKey(string badge,string note)
+        {
+            Protect(badge,"");
+            ProtectedKey=true;
+            KeyBadge=badge;
+            ReviewNote=note;
+        }
         internal void Protect(string badge,string note)
         {
             lockReason=badge;InspectOnly=true;Recommended=false;Selected=false;ReviewNote=null;KeyEvidence=null;HistoryEvidence=null;KeyBadge=null;
-            Reason=Reason+"  "+note;
+            if(!String.IsNullOrEmpty(note))Reason=Reason+"  "+note;
         }
         public string Color { get { return InspectOnly ? "#566273" : AutoPick && Category==Category.Junk ? "#087665" : "#996008"; } }
         public string BadgeBg { get { return InspectOnly ? "#EEF1F5" : AutoPick && Category==Category.Junk ? "#E1F5ED" : "#FFF3DC"; } }

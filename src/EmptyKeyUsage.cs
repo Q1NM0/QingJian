@@ -6,8 +6,7 @@ using System.Threading;
 
 namespace QingJian
 {
-    // Absence from a software list is not proof of disuse. Require a transition observed
-    // during an explicit uninstall handoff, followed by a fresh check of the same leaf.
+    // Reappearance or component use takes precedence over both kinds of recommendation.
     internal sealed class EmptyKeyUsage
     {
         static readonly StringComparer Same=StringComparer.OrdinalIgnoreCase;
@@ -15,16 +14,37 @@ namespace QingJian
         readonly Dictionary<string,EmptyKeyReceipt> receipts=new Dictionary<string,EmptyKeyReceipt>(Same);
         readonly HistoryProbe probe;
         readonly DateTime checkedUtc;
-        internal EmptyKeyUsage(KeyUsageInventory apps,IEnumerable<EmptyKeyReceipt> records,HistoryProbe history=null,DateTime? now=null)
+        readonly DeletedKeyIndex removed;
+        readonly Lazy<EmbeddedBrowser> component;
+        internal EmptyKeyUsage(KeyUsageInventory apps,IEnumerable<EmptyKeyReceipt> records,HistoryProbe history=null,DateTime? now=null,
+            DeletedKeyIndex deleted=null,EmbeddedBrowser browser=null,CancellationToken? live=null)
         {
             inventory=apps;
             probe=history;checkedUtc=now??DateTime.UtcNow;
+            removed=deleted??new DeletedKeyIndex();
+            component=new Lazy<EmbeddedBrowser>(()=>browser??(live.HasValue?apps.Browser(live.Value):new EmbeddedBrowser("")));
             foreach(var record in records)
                 receipts[record.Path]=receipts.ContainsKey(record.Path)?null:record;
         }
-        internal static EmptyKeyUsage Read(CancellationToken token)
+        internal static EmptyKeyUsage Read(CancellationToken token,DeletedKeyIndex deleted=null)
         {
-            return new EmptyKeyUsage(KeyUsageInventory.Read(token),EmptyKeyReceipt.Load(),new HistoryProbe());
+            return new EmptyKeyUsage(KeyUsageInventory.Read(token),EmptyKeyReceipt.Load(),new HistoryProbe(),
+                null,deleted??DeletedKeyIndex.Read(token),null,token);
+        }
+        internal string Protection(string path,out string badge)
+        {
+            string why=removed.Explain(path,out badge);
+            if(!EmbeddedBrowser.Applies(path))return why;
+            string engine=component.Value.Explain(path);
+            if(String.IsNullOrEmpty(engine))
+            {
+                if(inventory.Complete || !String.IsNullOrEmpty(why))return why;
+                badge="待核实";
+                return "无法完整核实内置浏览器组件，已保留此项。";
+            }
+            if(!String.IsNullOrEmpty(why))return why+"\n"+engine;
+            badge=component.Value.Inconclusive?"待核实":"组件保护";
+            return engine;
         }
         static bool SystemArea(string path)
         {
@@ -125,6 +145,13 @@ namespace QingJian
             item.KeyEvidence=null;
             item.HistoryEvidence=null;
             item.Recommended=false;
+            string badge;
+            string protection=Protection(item.Path,out badge);
+            if(!String.IsNullOrEmpty(protection))
+            {
+                item.PreserveKey(badge,"该项仍为空。"+protection);
+                return;
+            }
             string reason,association=inventory.Association(item.Path);
             PastInstall.Result past;
             if(item.Path.StartsWith(@"HKCU\",StringComparison.Ordinal) && SystemArea(item.Path))
@@ -169,8 +196,18 @@ namespace QingJian
             }
             item.ReviewNote="该项仍为空。"+reason;
         }
+        internal bool AllowsRemoval(Finding item)
+        {
+            if(!item.Selected || item.Category!=Category.EmptyKey || !item.Selectable || item.ProtectedKey)return false;
+            if(item.Recommended || item.KeyEvidence!=null || item.HistoryEvidence!=null)
+                return item.AutoPick && StillMatches(item);
+            string badge;
+            return String.IsNullOrEmpty(Protection(item.Path,out badge));
+        }
         internal bool StillMatches(Finding item)
         {
+            string badge;
+            if(!String.IsNullOrEmpty(Protection(item.Path,out badge)))return false;
             if(item.HistoryEvidence!=null)
             {
                 if(item.KeyEvidence!=null || !item.AutoPick || SystemArea(item.Path) ||

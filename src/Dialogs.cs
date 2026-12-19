@@ -109,8 +109,9 @@ namespace QingJian
             ui.Note("还会检查部分浏览器、显卡、桌面应用与开发工具的缓存。缓存可能在重启程序后重建。不会清除浏览器历史、Cookie 或密码。");
             ui.Note("空注册表项",true);
             ui.Note("检查 HKCU、HKLM 的 SOFTWARE 应用分支及其中的 32 位软件分支。没有子项且没有任何值才算空项，空字符串也算一个值。跳过 Classes、策略等系统区域。空项可能标记应用状态，建议保留不熟悉的项。");
+            ui.Note("轻检会先保护内置浏览器可能用到的 Chrome 空项，以及删除后再次出现或已还原的空项。它们只供查看，不参与全选。点「详情」可查看保护依据。");
             ui.Note("未跟踪卸载也能核实部分旧软件。轻检会比对 Windows 中的历史路径和当前安装状态。历史遗留项需至少 24 小时未写入，近期变动项可点「详情」看复查时间。跟踪卸载仍可比对卸载前后的变化。");
-            ui.Note("只推荐证据充分的当前用户专属空项。系统项和本机共享项不自动勾选。删除前仍须确认风险，轻检会复核并备份。");
+            ui.Note("只推荐证据充分的当前用户专属空项。系统项和本机共享项不自动勾选。删除前须确认风险，轻检会复核并备份，清理结束和下次扫描时再检查是否重建。");
             ui.Note("疑似卸载残留",true);
             ui.Note("检查卸载记录和 App Paths 中明确指向缺失程序的项。软件搬家、更新也可能造成路径失效。不会运行卸载命令或删除程序目录。");
             ui.Note("检查边界",true);
@@ -148,11 +149,13 @@ namespace QingJian
             ui.Note(f.Reason);
             if(!String.IsNullOrEmpty(f.ReviewNote))
             {
-                ui.Note("自动核实",true);
+                ui.Note(f.ProtectedKey?"保护依据":"自动核实",true);
                 ui.Note(f.ReviewNote);
             }
             ui.Note("最后写入  " + f.Time + (f.Bytes.HasValue ? "      大小  " + f.Size : ""));
-            if (f.Category == Category.Personal)
+            if(f.ProtectedKey)
+                ui.Note("此项仅供查看。手动勾选、全选和一键删除都会跳过它。");
+            else if (f.Category == Category.Personal)
                 ui.Note("只读分析。请核对文件用途和备份，重复文件也可能是应用所需的独立副本。");
             else if (f.Category != Category.Junk)
                 ui.Note(f.InspectOnly ? "此记录受保护或未能充分确认，不能勾选。" :

@@ -25,6 +25,10 @@ namespace QingJian
         readonly HashSet<string> products=new HashSet<string>(Same);
         readonly HashSet<string> vendors=new HashSet<string>(Same);
         internal readonly bool Complete;
+        internal EmbeddedBrowser Browser(CancellationToken token)
+        {
+            return EmbeddedBrowser.Read(apps,token);
+        }
 
         [DllImport("advapi32.dll",CharSet=CharSet.Unicode,ExactSpelling=true)]
         static extern int RegOpenKeyExW(SafeRegistryHandle parent,string name,int options,int access,out SafeRegistryHandle child);

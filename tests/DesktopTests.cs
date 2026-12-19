@@ -249,6 +249,50 @@ namespace QingJian
             CancelDialog("Remove","registry-warning",true);
             Check(ctx.Operations.Count==0,"cancel tracked removal");
         }
+        static void RegistryProtection()
+        {
+            const string target=@"HKCU\SOFTWARE\Google\Chrome\Extensions";
+            var ctx=new ScanContext(new Options(),CancellationToken.None){Visited=7610};
+            var stamp=DateTime.UtcNow.AddDays(-3);
+            var apps=new KeyUsageInventory(new DesktopApp[0],new string[0],true);
+            var protection=new EmptyKeyUsage(apps,new EmptyKeyReceipt[0],new OldChrome(),null,
+                new DeletedKeyIndex(target,stamp.AddMinutes(-3).ToLocalTime(),false),
+                new EmbeddedBrowser("NVIDIA App 内置的 Chromium 与本机记录的版本一致，可能使用此项，已保留。"));
+            foreach(string path in new[]{target,@"HKLM\SOFTWARE\WOW6432Node\Google\Chrome",@"HKCU\SOFTWARE\Example\SkyNotes"})
+            {
+                var item=new Finding(Category.EmptyKey,Path.GetFileName(path),path,"无子项，也没有任何值。",null,stamp.ToLocalTime());
+                ctx.Add(item);protection.Assess(item);
+            }
+            ctx.ApplyReviewedSelection();d.ctx=ctx;d.Present();Pump();
+            Check(ctx.Results.Count(f=>f.ProtectedKey)==2 && !ctx.Results.Any(f=>f.Selected),"protected in both views");
+            Check(d.Get<TextBlock>("Summary").Text.Contains("2 项已保护"),"protected count in header");
+            Click("EmptyTab");Capture("protected-keys");
+            var select=d.Get<CheckBox>("SelectVisible");
+            select.IsChecked=true;select.RaiseEvent(new RoutedEventArgs(CheckBox.ClickEvent,select));Pump();
+            Check(ctx.Results.Single(f=>f.Selected).Title=="SkyNotes","select all skips protected rows");
+            Click("None");
+            d.Get<TextBox>("Query").Text="NVIDIA App";Pump();
+            Check(d.Get<ListBox>("Rows").Items.Count==2 && !select.IsEnabled && !d.Get<Button>("Remove").IsEnabled,
+                "component search and protected-only selection");
+            d.Get<TextBox>("Query").Text="再次出现";Pump();
+            Check(d.Get<ListBox>("Rows").Items.Count==1,"search badge");
+            var detail=All<Button>(d.Get<ListBox>("Rows")).Single(b=>Object.Equals(b.Tag,"Detail"));
+            bool correct=false;
+            d.win.Dispatcher.BeginInvoke(new Action(delegate{
+                var dlg=Application.Current.Windows.OfType<Window>().SingleOrDefault(w=>w!=d.win && w.IsVisible);
+                if(dlg==null)return;
+                try{
+                    dlg.UpdateLayout();
+                    var content=(FrameworkElement)dlg.Content;
+                    correct=All<TextBlock>(content).Any(t=>t.Text.Contains("再次出现") && t.Text.Contains("NVIDIA App")) &&
+                        !All<Button>(content).Any(b=>Object.Equals(b.Content,"勾选此项"));
+                    File.WriteAllBytes("key-protection-detail.png",Render(content,0).ToArray());
+                }finally{dlg.DialogResult=false;}
+            }),DispatcherPriority.ApplicationIdle);
+            detail.RaiseEvent(new RoutedEventArgs(Button.ClickEvent,detail));Pump();
+            Check(correct,"show both reasons and no select action");
+            Click("ClearText");Click("AllTab");
+        }
         static void AutoReview()
         {
             var sample=DateTime.Now.AddDays(-14);
@@ -330,6 +374,7 @@ namespace QingJian
                 Click("OverviewBack");Click("ThemeBtn");Click("CleanHome");
                 AutoReview();
                 RegistryUsage();
+                RegistryProtection();
                 Click("OverviewBack");Click("ThemeBtn");Click("CleanHome");
                 var test=new ScanContext(new Options(),CancellationToken.None);
                 var now=DateTime.Now.AddDays(-29);

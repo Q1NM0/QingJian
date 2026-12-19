@@ -82,14 +82,20 @@ namespace QingJian
             }
             item.Receipt=receipt;
         }
-        internal static RegistryGuard.Undo Load(string receipt,string batch)
+        // Reading a completed backup for recurrence protection grants no restore authority.
+        internal static string ConfirmedPath(string receipt,string batch)
         {
             byte[] purpose=Purpose(receipt,batch);
-            if(File.Exists(receipt+".done"))throw new IOException("此项已经恢复过。");
             byte[] plain=ProtectedData.Unprotect(Read(receipt),purpose,DataProtectionScope.CurrentUser);
             var item=new RegistryGuard.Undo{Original=Strict.GetString(plain),BatchId=batch,Receipt=receipt,FromDisk=true};
             VerifyBackup(receipt,item);
-            return item;
+            return item.Original;
+        }
+        internal static RegistryGuard.Undo Load(string receipt,string batch)
+        {
+            string original=ConfirmedPath(receipt,batch);
+            if(File.Exists(receipt+".done"))throw new IOException("此项已经恢复过。");
+            return new RegistryGuard.Undo{Original=original,BatchId=batch,Receipt=receipt,FromDisk=true};
         }
         internal static void VerifyAgain(RegistryGuard.Undo item)
         {
