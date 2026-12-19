@@ -46,6 +46,8 @@ namespace QingJian
         public bool DriveJunk { get; set; }
         public bool InspectOnly { get; set; }
         public bool Selectable { get { return !InspectOnly; } }
+        internal bool AutoPick { get { return Recommended && Selectable && Category==Category.Junk && !DriveJunk; } }
+        internal string ReviewNote { get; set; }
         public string Type { get { return Format.Type(Category); } }
         public string DisplayType
         {
@@ -59,16 +61,28 @@ namespace QingJian
         public string Size { get { return Bytes.HasValue ? Format.Size(Bytes.Value) : "—"; } }
         public string Time { get { return ModifiedLocal.HasValue ? ModifiedLocal.Value.ToString("yyyy-MM-dd HH:mm") : "—"; } }
         string lockReason;
-        public string Badge { get { return lockReason ?? (InspectOnly ? "仅查看" : Recommended ? "推荐" : "需核对"); } }
+        public string Badge
+        {
+            get
+            {
+                if(lockReason!=null)return lockReason;
+                if(InspectOnly)return "仅查看";
+                if(AutoPick)return "推荐";
+                if(ReviewNote!=null && Category==Category.EmptyKey)return "仍为空";
+                if(ReviewNote!=null && Category==Category.Leftover)return "路径缺失";
+                return "需核对";
+            }
+        }
+        internal bool InUse { get {return lockReason=="占用中";} }
         internal void Protect(string badge,string note)
         {
-            lockReason=badge;InspectOnly=true;Recommended=false;Selected=false;
+            lockReason=badge;InspectOnly=true;Recommended=false;Selected=false;ReviewNote=null;
             Reason=Reason+"  "+note;
         }
         public string Color { get { return InspectOnly ? "#566273" : Recommended ? "#087665" : "#996008"; } }
         public string BadgeBg { get { return InspectOnly ? "#EEF1F5" : Recommended ? "#E1F5ED" : "#FFF3DC"; } }
         public string Risk { get { return InspectOnly || Category != Category.Junk ? "高" : Recommended && !DriveJunk ? "低" : "中"; } }
-        public string Tip { get { return Path + "\n" + Reason + "\n" + Risk + "风险   ·   最后写入时间  " + Time; } }
+        public string Tip { get { return Path + "\n" + Reason + (String.IsNullOrEmpty(ReviewNote)?"":"\n自动核实    "+ReviewNote) + "\n" + Risk + "风险   ·   最后写入时间  " + Time; } }
         bool selected;
         public bool Selected
         {
@@ -164,7 +178,7 @@ namespace QingJian
                 item.Protect("占用中","文件可能正在使用。请关闭相关程序后重新扫描。");
             if (item.Category == Category.Personal) item.InspectOnly = true;
             if (!item.ModifiedLocal.HasValue) item.InspectOnly = true;
-            item.Selected = item.Recommended;
+            item.Selected = item.AutoPick;
             Results.Add(item);
             Found++;
         }
@@ -181,9 +195,21 @@ namespace QingJian
                 if (!String.IsNullOrEmpty(Options.Folder)) RunPart("分析所选文件夹", delegate(ScanContext c) { FolderScanner.Scan(c, Options.Folder); });
                 else if (Options.MultiDrive)
                     RunPart("分析所选磁盘", delegate(ScanContext c) { FolderScanner.ScanDrives(c, Options.DriveRoots, Options.Duplicates); });
+                if(Results.Count>0 && Options.Folder==null)
+                    RunPart("正在核实清理项目", ScanReview.Verify);
             }
             catch (OperationCanceledException) { Cancelled = true; }
-            finally{seen=null;ignored=null;}
+            finally
+            {
+                seen=null;ignored=null;
+                // Apply the default once, before users can change it. Never reselect on filtering or cleanup.
+                foreach(var item in Results)
+                {
+                    if(item.Selectable && String.IsNullOrEmpty(item.ReviewNote))
+                        item.Protect("未核实","未完成自动核实，请重新扫描。");
+                    item.Selected=item.AutoPick;
+                }
+            }
             Results.Sort(delegate(Finding a, Finding b) {
                 int c = b.Recommended.CompareTo(a.Recommended);
                 if (c == 0) c = a.Category.CompareTo(b.Category);

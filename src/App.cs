@@ -18,7 +18,7 @@ using Microsoft.Win32;
 [assembly: AssemblyTitle("轻检")]
 [assembly: AssemblyDescription("电脑维护助手")]
 [assembly: AssemblyProduct("轻检")]
-[assembly: AssemblyVersion("3.1.3.0")]
+[assembly: AssemblyVersion("3.1.4.0")]
 [assembly: System.Runtime.InteropServices.ComVisible(false)]
 
 namespace QingJian
@@ -135,7 +135,7 @@ namespace QingJian
                 if (cancel != null) cancel.Cancel();
                 Btn("Stop").IsEnabled = false; Btn("Stop").Content = "正在停止…";
             });
-            ActionOf("Suggested", delegate { Pick(ctx.Results, f => f.Recommended); });
+            ActionOf("Suggested", delegate { Pick(ctx.Results, f => f.AutoPick); });
             ActionOf("ByKind", PickByType);
             ActionOf("None", delegate { Pick(ctx.Results, f => false); });
             ActionOf("Remove", RemoveSelected); ActionOf("IgnoreChosen",IgnoreSelection);
@@ -429,10 +429,16 @@ namespace QingJian
 
         void UpdateCount()
         {
-            int count = 0, visibleCount = 0, eligible = 0;
+            int count = 0, visibleCount = 0, eligible = 0, recommended = 0, selectedRecommended = 0;
+            int inUse=0, registry=0;
             long bytes = 0;
             foreach (var f in ctx.Results)
+            {
+                if (f.AutoPick) { recommended++; if(f.Selected) selectedRecommended++; }
+                if (f.InUse) inUse++;
+                if (f.Category==Category.EmptyKey || f.Category==Category.Leftover) registry++;
                 if (f.Selected) { count++; bytes += f.Bytes ?? 0; }
+            }
             foreach (var f in shown)
             {
                 if (f.Selected) visibleCount++;
@@ -440,7 +446,14 @@ namespace QingJian
             }
             Btn("PickedTab").Content = "已选  " + count.ToString("N0");
             Btn("IgnoreChosen").IsEnabled = Btn("Remove").IsEnabled = Btn("None").IsEnabled = count > 0;
-            Btn("Suggested").IsEnabled = ctx.Results.Any(f => f.Recommended && f.Selectable);
+            bool onlyRecommended = recommended>0 && count==recommended && selectedRecommended==recommended;
+            var suggested=Btn("Suggested");
+            suggested.IsEnabled=recommended>0;
+            suggested.Content=onlyRecommended?"已选推荐":recommended>0?"仅选推荐":"暂无推荐";
+            suggested.Style=(Style)win.FindResource(onlyRecommended?"Main":"Link");
+            suggested.ToolTip=recommended==0?"没有符合自动勾选条件的项目。":onlyRecommended?
+                "已选中全部推荐项。可取消勾选，删除前仍需确认。":
+                "只保留 "+recommended.ToString("N0")+" 项推荐，取消其他手动勾选。";
             Box("SelectVisible").IsEnabled = eligible > 0;
             Box("SelectVisible").IsChecked = eligible > 0 && eligible == visibleCount;
             Txt("Selection").Text = "已选 " + count.ToString("N0") + " 项" + (bytes > 0 ? "   ·   " + Format.Size(bytes) : "");
@@ -449,9 +462,12 @@ namespace QingJian
             Txt("TableNote").Text = hidden ? "有 " + (count - visibleCount).ToString("N0") + " 个已选项不在当前列表中。删除前请查看「已选」。" :
                 tab == 2 ? "空项可能用于记录软件状态，建议保留不熟悉的项。" :
                 tab == 3 ? "程序更新或搬迁也可能导致路径失效，请先核对。" :
-                count == 0 && Btn("ByKind").IsEnabled && !Btn("Suggested").IsEnabled ?
-                    "没有默认推荐项。核对后可逐项勾选，或点击「按类型勾选」选择文件。" :
-                "仅默认勾选符合时间要求的 .tmp 和 .temp 文件。点击「详情」可核对依据。";
+                onlyRecommended ? "已选中 "+recommended.ToString("N0")+" 项推荐，均已自动核实。点击「详情」查看依据，删除前仍需确认。" :
+                count>0 ? "已自定义勾选。请在「已选」中核对文件和注册表项。" :
+                recommended>0 ? "当前未勾选。点击「仅选推荐」可恢复 "+recommended.ToString("N0")+" 项推荐。" :
+                ctx.Results.Count==0 ? "本次没有可勾选的项目。" :
+                "暂无推荐项。"+(inUse>0?inUse.ToString("N0")+" 个文件占用中。":"")+
+                    (registry>0?registry.ToString("N0")+" 个注册表项不自动勾选。":"点击「详情」查看核实依据。");
             if (!hidden && ctx.Options.MultiDrive && tab == 4)
                 Txt("TableNote").Text = "文件分析仅供查看。点击「详情」定位文件或核对重复文件的参照路径。";
             if (ctx.Options.Folder != null || (ctx.Options.MultiDrive && !ctx.Options.Junk && !ctx.Options.EmptyKey && !ctx.Options.Leftover))

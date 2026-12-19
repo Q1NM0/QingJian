@@ -60,7 +60,7 @@ namespace QingJian
             }
         }
 
-        static bool Eligible(Finding item, int days, out bool recommended)
+        internal static bool Eligible(Finding item, int days, out bool recommended)
         {
             if (item.DriveJunk) return DriveJunkScanner.CanRecycle(item, days, out recommended);
             return FileScanner.CanRecycle(item, days, out recommended) ||

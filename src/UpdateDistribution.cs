@@ -289,6 +289,8 @@ namespace QingJian
             if(busy || driverWorking || reviewOnly)return;
             var ui=new Sheet(this,"更新日志与版本历史",650);
             ui.Note("本机版本 "+ReleaseFeed.Current.ToString(3)+"    ·    随程序附带的发布记录");
+            ui.Note("3.1.4    扫描后自动核实，默认仅选推荐",true);
+            ui.Note("扫描结束后，轻检会再次核实推荐文件，只勾选仍符合条件的项目。没有推荐项时，结果页会给出提示。空注册表项和疑似卸载残留即使通过核实，仍需你手动勾选并确认。");
             ui.Note("3.1.3    体检扣分明细",true);
             ui.Note("点击首页的体检评分，查看上次体检各项扣了几分、原因和处理建议。系统关键事件按体检前 24 小时的记录核对。");
             ui.Note("3.1.2    深色模式文字显示",true);

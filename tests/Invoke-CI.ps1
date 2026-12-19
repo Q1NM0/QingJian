@@ -24,6 +24,7 @@ $tests = [ordered]@{
     MaintenanceTests      = @()
     UpdateBundleTests     = @()
     FileScannerTests      = @()
+    ScanReviewTests       = @()
     AppCacheScannerTests  = @()
     DriveJunkScannerTests = @()
     FolderScannerTests    = @()

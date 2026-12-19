@@ -91,13 +91,22 @@ namespace QingJian
         internal static bool InUse(string path)
         {
             if(String.IsNullOrEmpty(path) || path.Length<4 || path[1]!=':' || path[2]!='\\')return false;
+            bool busy;
+            using(Probe(path,out busy))return busy;
+        }
+        static SafeFileHandle Probe(string path,out bool busy)
+        {
             const uint openReparsePoint=0x00200000, noRecall=0x00100000;
-            using(var handle=CreateFile(path,0x80000000,0,IntPtr.Zero,3,openReparsePoint|noRecall,IntPtr.Zero))
-            {
-                if(!handle.IsInvalid)return false;
-                int code=Marshal.GetLastWin32Error();
-                return code==32 || code==33 || code==1224;
-            }
+            var handle=CreateFile(path,0x80000000,0,IntPtr.Zero,3,openReparsePoint|noRecall,IntPtr.Zero);
+            int code=handle.IsInvalid?Marshal.GetLastWin32Error():0;
+            busy=code==32 || code==33 || code==1224;
+            return handle;
+        }
+        internal static bool CheckSnapshot(Finding item,out bool busy)
+        {
+            using(var handle=Probe(item.Path,out busy))
+                return !handle.IsInvalid && item.Bytes.HasValue && item.ModifiedLocal.HasValue &&
+                       Matches(handle,item.Bytes.Value,item.ModifiedLocal.Value.ToFileTime());
         }
         public static bool IsProtected(string path)
         {
@@ -360,18 +369,22 @@ namespace QingJian
         }
         [DllImport("kernel32.dll",SetLastError=true)]
         static extern bool SetFileInformationByHandle(SafeFileHandle h,int kind,byte[] data,int bytes);
+        static bool Matches(SafeFileHandle h,long size,long time)
+        {
+            FileInfoNative info;
+            const FileAttributes bad=FileAttributes.Directory|FileAttributes.ReparsePoint|FileAttributes.Hidden|FileAttributes.System|
+                FileAttributes.Offline|FileAttributes.Encrypted|FileAttributes.ReadOnly;
+            return GetFileInformationByHandle(h,out info) && info.LinkCount==1 && (info.Attributes&((uint)bad|0x440000))==0 &&
+                (((long)info.SizeHi<<32)|info.SizeLo)==size &&
+                (((long)info.Written.dwHighDateTime<<32)|(uint)info.Written.dwLowDateTime)==time;
+        }
         static FileStream Lock(string name,Entry e)
         {
             var h=CreateFile(name,0x80010000,0,IntPtr.Zero,3,0x00200000,IntPtr.Zero);
             if(h.IsInvalid){var error=new Win32Exception();h.Dispose();throw error;}
             try
             {
-                FileInfoNative info;
-                const FileAttributes bad=FileAttributes.Directory|FileAttributes.ReparsePoint|FileAttributes.Hidden|FileAttributes.System|
-                    FileAttributes.Offline|FileAttributes.Encrypted|FileAttributes.ReadOnly;
-                if(!GetFileInformationByHandle(h,out info) || info.LinkCount!=1 || (info.Attributes&((uint)bad|0x440000))!=0 ||
-                    (((long)info.SizeHi<<32)|info.SizeLo)!=e.Size ||
-                    (((long)info.Written.dwHighDateTime<<32)|(uint)info.Written.dwLowDateTime)!=e.Time)
+                if(!Matches(h,e.Size,e.Time))
                     throw new IOException("文件已变更、属于链接或不适合隔离。");
                 return new FileStream(h,FileAccess.Read);
             }

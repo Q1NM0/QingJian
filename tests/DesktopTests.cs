@@ -199,6 +199,54 @@ namespace QingJian
                 foreach(var bytes in data)b.Write(bytes);
             }
         }
+        static void AutoReview()
+        {
+            var sample=DateTime.Now.AddDays(-14);
+            var scope=new Options{Junk=false,EmptyKey=false,Leftover=false};
+            var stale=new ScanContext(scope,CancellationToken.None);
+            var absent=Path.GetFullPath("gone-"+Guid.NewGuid().ToString("N")+".tmp");
+            stale.Add(new Finding(Category.Junk,"gone.tmp",absent,"临时文件",1,sample){Recommended=true});
+            stale.Run();
+            Check(!stale.Results[0].Selectable && !stale.Results[0].Selected && !stale.Results[0].Recommended,
+                "vanished recommendation must be blocked before presentation");
+            var cancel=new CancellationTokenSource();
+            var stopped=new ScanContext(scope,cancel.Token);
+            stopped.Add(new Finding(Category.Junk,"stop.tmp",absent,"临时文件",2,sample){Recommended=true});
+            cancel.Cancel();stopped.Run();
+            Check(stopped.Cancelled && !stopped.Results[0].Selected && !stopped.Results[0].AutoPick,"no unverified pick on cancellation");
+            cancel.Dispose();
+            var mixed=new ScanContext(new Options(),CancellationToken.None);
+            mixed.Visited=7270;mixed.Skipped=173;
+            for(int i=0;i<7;i++){
+                var row=new Finding(Category.Junk,"示例缓存 "+i,@"C:\Demo\Cache\"+i+".nvph","着色器缓存，文件由着色器生成",i<4?65536:4096,sample);
+                row.Protect("占用中","请关闭相关程序后重新扫描。");mixed.Add(row);
+            }
+            for(int i=0;i<10;i++)
+                mixed.Add(new Finding(Category.EmptyKey,"示例软件 "+i,@"HKCU\SOFTWARE\Demo\Item "+i,"模拟空项",null,sample){
+                    ReviewNote="该项仍为空，软件仍可能使用它，请手动核对。"});
+            d.ctx=mixed;d.Present();Capture("no-recommendations");
+            var button=d.Get<Button>("Suggested");
+            var note=d.Get<TextBlock>("TableNote");
+            Check(!button.IsEnabled && (string)button.Content=="暂无推荐" && !d.Get<Button>("Remove").IsEnabled,"no safe recommendation");
+            Check(note.Text.Contains("7 个文件占用中") && note.Text.Contains("10 个注册表项"),"explain zero selections");
+            Click("EmptyTab");
+            Check(mixed.Results.Last().Badge=="仍为空","verified does not mean recommended");
+            bool opened=false;
+            d.win.Dispatcher.BeginInvoke(new Action(delegate{
+                var w=d.win.OwnedWindows.Cast<Window>().FirstOrDefault(x=>x.IsVisible);
+                if(w==null)return;
+                string text=string.Join("\n",All<TextBlock>(w).Select(x=>x.Text));
+                opened=text.Contains("自动核实") && text.Contains("软件仍可能使用它");
+                w.DialogResult=false;
+            }),DispatcherPriority.ApplicationIdle);
+            var detail=All<Button>(d.Get<ListBox>("Rows")).First(b=>b.Tag as string=="Detail");
+            detail.RaiseEvent(new RoutedEventArgs(Button.ClickEvent,detail));
+            Check(opened,"review evidence in detail dialog");
+            Click("AllTab");
+            mixed.Results.Last().Selected=true;Pump();
+            Check(d.Get<Button>("Remove").IsEnabled && !button.IsEnabled,"no automatic registry selection");
+            Click("None");
+        }
         [STAThread]
         public static int Main()
         {
@@ -227,6 +275,9 @@ namespace QingJian
                 CancelDialog("Recovery","recovery");CancelDialog("Prefs","settings");
                 CancelDialog("Tools","tools");CancelDialog("Rules","rules");CancelDialog("Folder","folder");
                 DriverUi();
+                Click("OverviewBack");Click("ThemeBtn");Click("CleanHome");
+                AutoReview();
+                Click("OverviewBack");Click("ThemeBtn");Click("CleanHome");
                 var test=new ScanContext(new Options(),CancellationToken.None);
                 var now=DateTime.Now.AddDays(-29);
                 test.Visit("a");test.Visited=5938;
@@ -238,6 +289,8 @@ namespace QingJian
                    test.Add(new Finding(Category.EmptyKey,"示例软件 "+i,@"HKCU\SOFTWARE\Demo\Application "+i,"模拟空项",null,now));
                 d.ctx=test; d.Present();Capture("results");
                 Check(test.Results.Count(f=>f.Selected)==1,"recommendations");
+                Check((string)d.Get<Button>("Suggested").Content=="已选推荐" &&
+                    d.Get<TextBlock>("TableNote").Text.Contains("已选中 1 项推荐"),"show active default on first scan");
                 Click("EmptyTab");
                 d.Get<TextBox>("Query").Text="Application 17"; Pump();
                 Check(d.Get<ListBox>("Rows").Items.Count==1, "filter");
@@ -250,6 +303,8 @@ namespace QingJian
                 Click("ClearText"); Click("PickedTab");
                 Check(d.Get<ListBox>("Rows").Items.Count==2, "selected");
                 Click("None");Check(!d.Get<Button>("Remove").IsEnabled,"no delete");
+                Click("AllTab");
+                Check(!test.Results.Any(f=>f.Selected) && (string)d.Get<Button>("Suggested").Content=="仅选推荐","clearing survives tab change");
                 Click("Suggested");Check(test.Results.Count(f=>f.Selected)==1,"recommendations again");
                 Click("Back");
                 d.win.Width=856;d.win.Height=610;Pump();Thread.Sleep(100);Pump();Capture("small");
@@ -284,7 +339,10 @@ namespace QingJian
                 Console.WriteLine("Visited {0}, Junk {1}, Empty {2}, Leftover {3}, Selected {4}, Skipped {5}",d.ctx.Visited,
                     d.ctx.Results.Count(f=>f.Category==Category.Junk), d.ctx.Results.Count(f=>f.Category==Category.EmptyKey),
                     d.ctx.Results.Count(f=>f.Category==Category.Leftover),d.ctx.Results.Count(f=>f.Selected),d.ctx.Skipped);
-                Check(d.ctx.Results.All(f=>!f.Selected || f.Category==Category.Junk&&f.Recommended),"only safe defaults");
+                Check(d.ctx.Results.All(f=>f.Selected==f.AutoPick && (!f.Selectable || !String.IsNullOrEmpty(f.ReviewNote))),"only verified results selectable");
+                Console.WriteLine("Auto-review: {0} verified, {1} occupied, {2} still empty, {3} blocked or read-only",
+                    d.ctx.Results.Count(f=>f.ReviewNote!=null),d.ctx.Results.Count(f=>f.InUse),
+                    d.ctx.Results.Count(f=>f.Badge=="仍为空"),d.ctx.Results.Count(f=>f.InspectOnly && !f.InUse));
                 d.win.Close();app.Shutdown();return 0;
             }
             catch(Exception e) {Console.WriteLine(e);return 1;}

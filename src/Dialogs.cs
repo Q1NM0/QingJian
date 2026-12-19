@@ -144,6 +144,11 @@ namespace QingJian
             ui.Readable(f.Path);
             ui.Note("判断依据", true);
             ui.Note(f.Reason);
+            if(!String.IsNullOrEmpty(f.ReviewNote))
+            {
+                ui.Note("自动核实",true);
+                ui.Note(f.ReviewNote);
+            }
             ui.Note("最后写入  " + f.Time + (f.Bytes.HasValue ? "      大小  " + f.Size : ""));
             if (f.Category == Category.Personal)
                 ui.Note("只读分析。请核对文件用途和备份，重复文件也可能是应用所需的独立副本。");
