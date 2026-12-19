@@ -18,7 +18,7 @@ using Microsoft.Win32;
 [assembly: AssemblyTitle("轻检")]
 [assembly: AssemblyDescription("电脑维护助手")]
 [assembly: AssemblyProduct("轻检")]
-[assembly: AssemblyVersion("3.1.7.0")]
+[assembly: AssemblyVersion("3.1.8.0")]
 [assembly: System.Runtime.InteropServices.ComVisible(false)]
 
 namespace QingJian
@@ -28,6 +28,11 @@ namespace QingJian
         [STAThread]
         static void Main(string[] args)
         {
+            if(args.Length>0 && args[0]==TraceHost.Switch)
+            {
+                if(Admin())TraceHost.Worker(args,RegistryTrace.Run);
+                return;
+            }
             try
             {
                 bool scheduled=args.Length==1 && args[0]=="--scheduled-health";
@@ -400,7 +405,7 @@ namespace QingJian
                 (tab == 0 || tab == Picked && f.Selected || tab < Picked && tab == 1 + (int)f.Category) &&
                 (location == null || f.Path.StartsWith(location,StringComparison.OrdinalIgnoreCase)) &&
                 (q == "" || Has(f.Title, q) || Has(f.Path, q) || Has(f.Reason, q) || Has(f.Type, q) ||
-                    Has(f.Badge,q) || Has(f.ReviewNote??"",q))).ToList();
+                    Has(f.Badge,q) || Has(f.ReviewNote??"",q) || Has(f.OriginLevel??"",q) || Has(f.OriginDetail??"",q))).ToList();
             for (int i = 0; i < tabNames.Length; i++)
             {
                 Button b = Btn(tabNames[i]);

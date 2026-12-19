@@ -160,6 +160,11 @@ namespace QingJian
             catch(Exception){result.incomplete=true;}
             return result;
         }
+        internal DateTime? LastRemoval(string path)
+        {
+            Entry row;
+            return !incomplete && rows.TryGetValue(path,out row) && !row.Restored?(DateTime?)row.Last:null;
+        }
         internal string Explain(string path,out string badge)
         {
             Entry row;

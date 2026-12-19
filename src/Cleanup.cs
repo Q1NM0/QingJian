@@ -210,6 +210,8 @@ namespace QingJian
             }
             if (stopped > 0) ui.Note("另有 " + stopped + " 项未处理。");
             ui.Note("当前列表已移除处理成功的项目。建议重新扫描以更新结果。");
+            if(result.Review.Checked>0)
+                ui.Button("追踪来源","Btn",delegate {TraceRemoved(ui.Dialog,result.Done);});
             if(recycled>0 && isolate)ui.Button("打开隔离区","Main",delegate{ui.Dialog.DialogResult=true;});
             ui.Cancel("完成"); if(ui.Show())VaultPage();
         }

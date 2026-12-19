@@ -49,6 +49,8 @@ namespace QingJian
         internal EmptyKeyReceipt KeyEvidence;
         internal PastInstall HistoryEvidence;
         internal string KeyBadge;
+        internal DateTime? OriginSince;
+        internal string OriginLevel,OriginDetail;
         internal bool AutoPick { get { return Recommended && Selectable &&
             (Category==Category.Junk && !DriveJunk || Category==Category.EmptyKey && ((KeyEvidence!=null) != (HistoryEvidence!=null))); } }
         internal string ReviewNote { get; set; }
@@ -137,6 +139,7 @@ namespace QingJian
 
     internal sealed class ScanContext : ScanControl
     {
+        internal KeyUsageInventory OriginApps;
         public readonly Options Options;
         public readonly List<Finding> Results = new List<Finding>();
         public readonly List<string> Skips = new List<string>();

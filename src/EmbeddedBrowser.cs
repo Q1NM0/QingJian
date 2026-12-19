@@ -17,7 +17,8 @@ namespace QingJian
         static readonly Regex EnginePattern=new Regex(@"(?:\A|\+)chromium-([0-9]{1,5}(?:\.[0-9]{1,5}){3})(?=\z|\.[a-zA-Z]|[-+])",
             RegexOptions.CultureInvariant|RegexOptions.IgnoreCase);
         readonly string note;
-        internal EmbeddedBrowser(string note){this.note=note??"";}
+        internal readonly bool MatchedVersion;
+        internal EmbeddedBrowser(string note,bool matchedVersion=false){this.note=note??"";MatchedVersion=matchedVersion;}
         internal bool Inconclusive {get{return note==Unknown;}}
 
         internal static bool Applies(string path)
@@ -111,7 +112,7 @@ namespace QingJian
                         bool nvidia=folder.EndsWith(@"\"+NvidiaFolder,StringComparison.OrdinalIgnoreCase) &&
                             !String.IsNullOrEmpty(version(Path.Combine(folder,"NVIDIA App.exe")));
                         return new EmbeddedBrowser((nvidia?"NVIDIA App 内置的":"检测到内置的")+" Chromium "+elf+
-                            " 与本机记录的版本一致，可能使用此项，已保留。");
+                            " 与本机记录的版本一致，可能使用此项，已保留。",true);
                     }
                     catch(OperationCanceledException){throw;}
                     catch(Exception){uncertain=true;}

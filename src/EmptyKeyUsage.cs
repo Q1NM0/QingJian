@@ -11,6 +11,7 @@ namespace QingJian
     {
         static readonly StringComparer Same=StringComparer.OrdinalIgnoreCase;
         readonly KeyUsageInventory inventory;
+        internal KeyUsageInventory Inventory {get{return inventory;}}
         readonly Dictionary<string,EmptyKeyReceipt> receipts=new Dictionary<string,EmptyKeyReceipt>(Same);
         readonly HistoryProbe probe;
         readonly DateTime checkedUtc;
@@ -145,11 +146,19 @@ namespace QingJian
             item.KeyEvidence=null;
             item.HistoryEvidence=null;
             item.Recommended=false;
+            item.OriginSince=removed.LastRemoval(item.Path);
+            item.OriginLevel=null;
+            item.OriginDetail=null;
             string badge;
             string protection=Protection(item.Path,out badge);
             if(!String.IsNullOrEmpty(protection))
             {
                 item.PreserveKey(badge,"该项仍为空。"+protection);
+                if(badge!="已还原" && EmbeddedBrowser.Applies(item.Path) && component.Value.MatchedVersion)
+                {
+                    item.OriginLevel="疑似关联";
+                    item.OriginDetail="组件版本吻合，无法仅凭版本确定创建者。";
+                }
                 return;
             }
             string reason,association=inventory.Association(item.Path);

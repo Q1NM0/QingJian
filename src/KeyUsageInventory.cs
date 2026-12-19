@@ -177,6 +177,24 @@ namespace QingJian
             }
             foreach(var process in processes??Enumerable.Empty<string>())running.Add(Label(Leaf(process)));
         }
+        // A directory association is a hint only. Never open files named by an event.
+        internal string InstallHint(string image)
+        {
+            if(!RegistryOrigin.SafeImage(image))return "";
+            string found=null;
+            foreach(var row in apps)
+            {
+                if(row.Location.Length<5 || !image.StartsWith(row.Location+"\\",StringComparison.OrdinalIgnoreCase))continue;
+                string name=row.Name;
+                if(Generic.Contains(Label(Leaf(row.Location))) || String.IsNullOrWhiteSpace(name) ||
+                    name.Length>100 || name.Any(c=>Char.IsControl(c) || Char.GetUnicodeCategory(c)==
+                    System.Globalization.UnicodeCategory.Format || c=='\u2028' || c=='\u2029') ||
+                    (found!=null && !Same.Equals(found,name)))return "";
+                found=name;
+            }
+            return found==null?"":"安装目录关联    "+found+"\n";
+        }
+
         internal string Association(string path)
         {
             if(!EmptyKeyScanner.IsApplicationPath(path))return "";

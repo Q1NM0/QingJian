@@ -140,11 +140,21 @@ namespace QingJian
             }
         }
 
-        void Details(Finding f)
+        internal void Details(Finding f)
         {
             var ui = new Sheet(this, "项目详情", 595);
             ui.Note(f.Type + "    ·    " + f.Badge, true);
             ui.Readable(f.Path);
+            bool trace=false;
+            if(f.Category==Category.EmptyKey && EmptyKeyScanner.IsApplicationPath(f.Path))
+            {
+                if(!String.IsNullOrEmpty(f.OriginLevel))
+                {
+                    ui.Note("创建来源    ·    "+f.OriginLevel,true);
+                    ui.Note(f.OriginDetail);
+                }
+                ui.Button("追踪来源","Btn",delegate {trace=true;ui.Dialog.DialogResult=true;});
+            }
             ui.Note("判断依据", true);
             ui.Note(f.Reason);
             if(!String.IsNullOrEmpty(f.ReviewNote))
@@ -171,6 +181,11 @@ namespace QingJian
                 ui.Button(f.Selected ? "取消勾选" : "勾选此项", "Main", delegate { f.Selected = !f.Selected; ui.Dialog.DialogResult = true; });
             ui.Cancel();
             ui.Show();
+            if(trace)
+            {
+                TracePage(f,win);
+                if(ctx!=null)Filter();
+            }
         }
 
         void PickByType()

@@ -61,6 +61,11 @@ namespace QingJian
                 catch(OperationCanceledException){throw;}
                 catch(Exception){item.Protect("未通过","未能核实当前状态，已跳过。");}
             }
+            if(usage!=null)
+            {
+                context.OriginApps=usage.Inventory;
+                OriginReview.Collect(context.Results,context.Token,RegistryOrigin.Read,usage.Inventory);
+            }
         }
         static void VerifyFile(Finding item,int days,Eligibility eligible)
         {
