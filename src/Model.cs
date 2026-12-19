@@ -47,9 +47,10 @@ namespace QingJian
         public bool InspectOnly { get; set; }
         public bool Selectable { get { return !InspectOnly; } }
         internal EmptyKeyReceipt KeyEvidence;
+        internal PastInstall HistoryEvidence;
         internal string KeyBadge;
         internal bool AutoPick { get { return Recommended && Selectable &&
-            (Category==Category.Junk && !DriveJunk || Category==Category.EmptyKey && KeyEvidence!=null); } }
+            (Category==Category.Junk && !DriveJunk || Category==Category.EmptyKey && ((KeyEvidence!=null) != (HistoryEvidence!=null))); } }
         internal string ReviewNote { get; set; }
         public string Type { get { return Format.Type(Category); } }
         public string DisplayType
@@ -80,7 +81,7 @@ namespace QingJian
         internal bool InUse { get {return lockReason=="占用中";} }
         internal void Protect(string badge,string note)
         {
-            lockReason=badge;InspectOnly=true;Recommended=false;Selected=false;ReviewNote=null;KeyEvidence=null;KeyBadge=null;
+            lockReason=badge;InspectOnly=true;Recommended=false;Selected=false;ReviewNote=null;KeyEvidence=null;HistoryEvidence=null;KeyBadge=null;
             Reason=Reason+"  "+note;
         }
         public string Color { get { return InspectOnly ? "#566273" : AutoPick && Category==Category.Junk ? "#087665" : "#996008"; } }
@@ -174,7 +175,7 @@ namespace QingJian
             }
             if (!seen.Add(item.Path)) return;
             if (item.Category != Category.Junk || item.DriveJunk) item.Recommended = false;
-            if (item.Category==Category.EmptyKey) {item.KeyEvidence=null;item.KeyBadge=null;item.ReviewNote=null;}
+            if (item.Category==Category.EmptyKey) {item.KeyEvidence=null;item.HistoryEvidence=null;item.KeyBadge=null;item.ReviewNote=null;}
             if (item.Category == Category.Junk && SafeStore.Important(item.Path,true))
             {
                 item.Protect("已保护","可能是文档、存档或其他重要资料，已自动保护。");
@@ -222,7 +223,9 @@ namespace QingJian
         {
             foreach(var item in Results)
             {
-                if(item.Selectable && String.IsNullOrEmpty(item.ReviewNote))
+                if(item.HistoryEvidence!=null && (Cancelled || Incomplete))
+                    item.Protect("需重扫","扫描未完成，请重新核实历史遗留项。");
+                else if(item.Selectable && String.IsNullOrEmpty(item.ReviewNote))
                     item.Protect("未核实","未完成自动核实，请重新扫描。");
                 item.Selected=item.AutoPick;
             }

@@ -49,8 +49,10 @@ namespace QingJian
             if (keys + records > 0)
             {
                 ui.Note(String.Format("写入备份后删除    {0:N0} 个空项  ·  {1:N0} 条疑似卸载残留", keys, records), true).Foreground = Paint("#AC3936");
-                int tracked=chosen.Count(f=>f.Category==Category.EmptyKey && f.AutoPick);
-                if(tracked>0)ui.Note("其中 "+tracked+" 个空项有跟踪卸载证据。仍可能有其他程序使用，请核对下方路径。不确定时请取消。",true);
+                int tracked=chosen.Count(f=>f.KeyEvidence!=null && f.AutoPick);
+                int historical=chosen.Count(f=>f.HistoryEvidence!=null && f.AutoPick);
+                if(historical>0)ui.Note(historical+" 个空项根据历史记录推荐，未跟踪卸载。仍可能有其他程序使用，请核对路径，不确定时请取消。",true);
+                if(tracked>0)ui.Note(tracked+" 个空项有跟踪卸载证据。请核对下方路径。",true);
                 ui.Note("注册表项可能仍在使用，删除可能影响软件运行或卸载。将逐项备份为 .reg 文件，仅保留项和值。备份或复核失败会跳过。");
             }
             ui.Note("本次选中的全部路径",true);
@@ -168,7 +170,12 @@ namespace QingJian
             finally { Idle(); }
             ctx.Results.RemoveAll(f => result.Done.Contains(f));
             batch = true;
-            foreach (var item in ctx.Results) item.Selected = false;
+            foreach (var item in ctx.Results)
+            {
+                if(item.Category==Category.EmptyKey && item.AutoPick && item.Selected)
+                    item.Protect("需重扫","本次未处理，需重新扫描后核实。");
+                item.Selected=false;
+            }
             batch = false;
             if (result.Backup != null) ctx.Operations.Add("本次备份目录    " + result.Backup);
             ctx.Operations.AddRange(result.Notes);

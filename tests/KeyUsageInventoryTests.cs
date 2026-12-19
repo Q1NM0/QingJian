@@ -42,6 +42,8 @@ namespace QingJian
             Check(exact.Association(@"HKCU\SOFTWARE\WOW6432Node\PixelBoard\Cache").Contains("同名"),"product hint in alternate view");
             var extensions=Inventory(new DesktopApp{Key=@"HKLM\Adobe",Name="Adobe Components",Publisher="Adobe",Location=@"C:\Apps\Adobe\Extensions"});
             Check(extensions.Association(@"HKCU\SOFTWARE\Google\Chrome\Extensions")=="","unrelated Adobe folder is not Chrome");
+            var chrome=Inventory(new DesktopApp{Key=@"HKLM\{GUID}",Name="Google Chrome Beta",Publisher="Google LLC",Location=@"D:\Apps\Application"});
+            Check(chrome.Association(@"HKCU\SOFTWARE\Google\Chrome\Extensions")!="","Chrome channel with MSI key and vendor suffix");
             Check(extensions.Association(@"HKCU\SOFTWARE\WOW6432Node\Google\Extensions")=="","ignore generic folder name");
             Check(exact.Association(@"HKCU\SOFTWARE\Other\Tool\PixelBoard")=="","only vendor and product segments");
             Check(exact.Association(@"HKCU\SOFTWARE\WOW6432Node\Other\Tool\PixelBoard")=="","limit alternate view as well");

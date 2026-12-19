@@ -199,6 +199,15 @@ namespace QingJian
                 foreach(var bytes in data)b.Write(bytes);
             }
         }
+        sealed class OldChrome : HistoryProbe
+        {
+            internal override string ReadString(bool machine,string key,string name)
+            {return name=="lastrun"?(DateTime.UtcNow.AddDays(-40).ToFileTimeUtc()/10).ToString():null;}
+            internal override bool Value(bool machine,string key,string name)
+            {return name==Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles)+@"\Google\Chrome\Application\chrome.exe";}
+            internal override bool Exists(bool machine,string key){return false;}
+            internal override LeftoverScanner.State DirectoryState(string path){return LeftoverScanner.State.Missing;}
+        }
         static void RegistryUsage()
         {
             var ctx=new ScanContext(new Options(),CancellationToken.None){Visited=5410};
@@ -207,8 +216,8 @@ namespace QingJian
                 Registration=@"HKCU\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\EchoPad",
                 Location=Path.GetFullPath("missing-"+Guid.NewGuid().ToString("N")),Written=stamp.ToFileTimeUtc(),RecordedUtc=stamp.AddMinutes(1)};
             var apps=new KeyUsageInventory(new DesktopApp[0],new[]{"DemoPlayer"},true);
-            var usage=new EmptyKeyUsage(apps,new[]{sample});
-            foreach(string path in new[]{sample.Path,@"HKCU\SOFTWARE\DemoStudio\DemoPlayer", @"HKCU\SOFTWARE\DemoBrowser\Extensions",
+            var usage=new EmptyKeyUsage(apps,new[]{sample},new OldChrome());
+            foreach(string path in new[]{@"HKCU\SOFTWARE\Google\Chrome\Extensions",sample.Path,@"HKCU\SOFTWARE\DemoStudio\DemoPlayer", @"HKCU\SOFTWARE\DemoBrowser\Extensions",
                 @"HKLM\SOFTWARE\DemoTools\Profiles",@"HKCU\SOFTWARE\AppDataLow\Software\Example"})
             {
                 var item=new Finding(Category.EmptyKey,Path.GetFileName(path),path,"无子项，也没有任何值。",null,stamp.ToLocalTime());
@@ -216,11 +225,27 @@ namespace QingJian
             }
             ctx.ApplyReviewedSelection();
             d.ctx=ctx;d.Present();Pump();
-            Check(ctx.Results.Single(f=>f.Selected).Path==sample.Path,"only tracked product selected");
-            Check(d.Get<TextBlock>("TableNote").Text.Contains("1 个卸载遗留空项"),"explain preselected registry item");
+            Check(ctx.Results.Count(f=>f.Selected)==2 && ctx.Results.Single(f=>f.Selected && f.KeyEvidence!=null).Path==sample.Path,
+                "only history and tracked products selected");
+            Check(d.Get<TextBlock>("TableNote").Text.Contains("2 个") && d.Get<TextBlock>("TableNote").Text.Contains("历史"),"explain both types");
             Click("EmptyTab");Capture("registry-usage");
+            var past=ctx.Results.Single(f=>f.Selected && f.HistoryEvidence!=null);
+            var details=All<Button>(d.Get<ListBox>("Rows")).Single(b=>Object.Equals(b.Tag,"Detail") && b.DataContext==past);
+            bool seen=false;
+            d.win.Dispatcher.BeginInvoke(new Action(delegate{
+                var dlg=Application.Current.Windows.OfType<Window>().SingleOrDefault(w=>w!=d.win && w.IsVisible);
+                if(dlg==null)return;
+                try{
+                    dlg.UpdateLayout();
+                    var content=(FrameworkElement)dlg.Content;
+                    seen=All<TextBlock>(content).Any(t=>t.Text.Contains("未跟踪卸载") && t.Text.Contains("Chrome"));
+                    File.WriteAllBytes("history-detail.png",Render(content,0).ToArray());
+                }finally{dlg.DialogResult=false;}
+            }),DispatcherPriority.ApplicationIdle);
+            details.RaiseEvent(new RoutedEventArgs(Button.ClickEvent,details));Pump();
+            Check(seen,"history reason in detail dialog");
             Click("None");Check(!ctx.Results.Any(f=>f.Selected),"deselect tracked key");
-            Click("Suggested");Check(ctx.Results.Single(f=>f.Selected).KeyEvidence!=null,"restore tracked recommendation");
+            Click("Suggested");Check(ctx.Results.Count(f=>f.Selected)==2 && past.Selected,"restore both recommendations");
             CancelDialog("Remove","registry-warning",true);
             Check(ctx.Operations.Count==0,"cancel tracked removal");
         }

@@ -18,7 +18,7 @@ using Microsoft.Win32;
 [assembly: AssemblyTitle("轻检")]
 [assembly: AssemblyDescription("电脑维护助手")]
 [assembly: AssemblyProduct("轻检")]
-[assembly: AssemblyVersion("3.1.5.0")]
+[assembly: AssemblyVersion("3.1.6.0")]
 [assembly: System.Runtime.InteropServices.ComVisible(false)]
 
 namespace QingJian
@@ -430,12 +430,17 @@ namespace QingJian
         void UpdateCount()
         {
             int count = 0, visibleCount = 0, eligible = 0, recommended = 0, selectedRecommended = 0;
-            int inUse=0, registry=0,tracked=0;
+            int inUse=0,registry=0,tracked=0,historical=0,recent=0;
             long bytes = 0;
             foreach (var f in ctx.Results)
             {
                 if (f.AutoPick) { recommended++; if(f.Selected) selectedRecommended++; }
-                if (f.Category==Category.EmptyKey && f.AutoPick) tracked++;
+                if (f.Category==Category.EmptyKey && f.AutoPick)
+                {
+                    if(f.HistoryEvidence!=null)historical++;
+                    else tracked++;
+                }
+                if(f.KeyBadge=="近期变动")recent++;
                 if (f.InUse) inUse++;
                 if (f.Category==Category.EmptyKey || f.Category==Category.Leftover) registry++;
                 if (f.Selected) { count++; bytes += f.Bytes ?? 0; }
@@ -459,16 +464,19 @@ namespace QingJian
             Box("SelectVisible").IsChecked = eligible > 0 && eligible == visibleCount;
             Txt("Selection").Text = "已选 " + count.ToString("N0") + " 项" + (bytes > 0 ? "   ·   " + Format.Size(bytes) : "");
             bool hidden = count > visibleCount;
+            int keyCount=tracked+historical;
+            string keyInfo=keyCount+" 个空项（历史遗留 "+historical+"，跟踪卸载 "+tracked+"）";
+            string hold=recent>0?recent+" 个空项近期有变动。点「详情」查看复查时间。":"";
             Txt("TableNote").Foreground = Paint(hidden ? "#9A550C" : "#546E7A");
             Txt("TableNote").Text = hidden ? "有 " + (count - visibleCount).ToString("N0") + " 个已选项不在当前列表中。删除前请查看「已选」。" :
-                tab == 2 ? (tracked>0?"有 "+tracked+" 个空项符合卸载遗留条件，删除前请核对。":"未找到证据充分的卸载遗留空项。点击「详情」查看软件关联和保留原因。") :
+                tab == 2 ? (keyCount>0?"推荐 "+keyInfo+"。点「详情」核对依据。":recent>0?hold:"暂无推荐空项。点击「详情」查看软件关联和保留原因。") :
                 tab == 3 ? "程序更新或搬迁也可能导致路径失效，请先核对。" :
-                onlyRecommended ? "已选中 "+recommended.ToString("N0")+" 项推荐"+(tracked>0?"，含 "+tracked+" 个卸载遗留空项。":"，均已自动核实。")+"点击「详情」查看依据，删除前仍需确认。" :
+                onlyRecommended ? "已选中 "+recommended.ToString("N0")+" 项推荐"+(keyCount>0?"，含 "+keyInfo+"。":"，均已自动核实。")+"删除前请核对。" :
                 count>0 ? "已自定义勾选。请在「已选」中核对文件和注册表项。" :
                 recommended>0 ? "当前未勾选。点击「仅选推荐」可恢复 "+recommended.ToString("N0")+" 项推荐。" :
                 ctx.Results.Count==0 ? "本次没有可勾选的项目。" :
                 "暂无推荐项。"+(inUse>0?inUse.ToString("N0")+" 个文件占用中。":"")+
-                    (registry>0?registry.ToString("N0")+" 个注册表项未满足推荐条件。点击「详情」查看依据。":"点击「详情」查看核实依据。");
+                    (recent>0?hold:registry>0?registry.ToString("N0")+" 个注册表项未满足推荐条件。点击「详情」查看依据。":"点击「详情」查看核实依据。");
             if (!hidden && ctx.Options.MultiDrive && tab == 4)
                 Txt("TableNote").Text = "文件分析仅供查看。点击「详情」定位文件或核对重复文件的参照路径。";
             if (ctx.Options.Folder != null || (ctx.Options.MultiDrive && !ctx.Options.Junk && !ctx.Options.EmptyKey && !ctx.Options.Leftover))

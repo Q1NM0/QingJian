@@ -70,7 +70,7 @@ namespace QingJian
                     return "检查 HKCU 和 HKLM 下 SOFTWARE 的应用分支，包含 32 位软件分支。" +
                         (options.DeepRegistry ? "深入检查还会列出 Microsoft 部分应用分支的空项，仅供查看。" :
                         "常规检查跳过 Microsoft 分支。") +
-                        "跳过 Classes、策略等系统分支。仅当键没有子项、没有值时才列出，空字符串也算一个值。";
+                        "跳过 Classes、策略等系统分支。仅当键没有子项、没有值时才列出，空字符串也算一个值。历史遗留根据旧程序路径和现状推断，未跟踪卸载。近期变动项暂不推荐。";
                 case Category.Personal:
                     if (options.MultiDrive)
                         return "分析所选固定盘中可访问的普通文件夹。大文件、旧安装包、压缩包、空目录、散落的旧临时文件与疑似未完成的下载仅供查看。" +

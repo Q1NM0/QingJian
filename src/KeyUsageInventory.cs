@@ -181,9 +181,27 @@ namespace QingJian
             // A subkey like Chrome\Extensions must never match another product's Extensions folder.
             var labels=parts.Skip(first).Take(2).Select(Label).Where(x=>x.Length>=2 && !Generic.Contains(x)).ToArray();
             if(labels.Any(running.Contains))return "发现同名进程正在运行，建议保留。";
+            if(parts.Length>first+1 && Same.Equals(parts[first],"Google") && Same.Equals(parts[first+1],"Chrome") &&
+                ProductConflict("Chrome"))return "发现与 Chrome 相关的进程、软件登记或安装路径，建议保留。";
             if(labels.Any(products.Contains))return "发现同名软件登记或安装目录，建议保留。";
             if(labels.Any(vendors.Contains))return "发现同一发布者的其他软件登记，建议保留。";
             return "";
+        }
+        internal static bool DistinctName(string raw)
+        {
+            string name=Label(raw);
+            return name.Length>=4 && name.Any(Char.IsLetter) && !Generic.Contains(name) &&
+                !raw.EndsWith(".exe",StringComparison.OrdinalIgnoreCase);
+        }
+        // Broad matching can only veto a history-based suggestion. Display names and MSI
+        // registration names often include vendor, architecture or channel affixes.
+        internal bool ProductConflict(string raw)
+        {
+            string name=Label(raw);
+            if(name.Length<4)return true;
+            Func<string,bool> matches=s=>s.IndexOf(name,StringComparison.OrdinalIgnoreCase)>=0;
+            return running.Any(matches) || products.Any(matches) ||
+                apps.Any(a=>a.Location.Split('\\').Any(c=>matches(Label(c))));
         }
         static bool Related(string left,string right)
         {

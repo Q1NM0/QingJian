@@ -143,7 +143,7 @@ namespace QingJian
         }
         void Guide()
         {
-            var ui=new Sheet(this,"轻检 3.1.5 使用说明",780);
+            var ui=new Sheet(this,"轻检 3.1.6 使用说明",780);
             using(var source=Assembly.GetExecutingAssembly().GetManifestResourceStream("Guide.txt"))
             {
                 if(source!=null)using(var r=new StreamReader(source))ui.Readable(r.ReadToEnd(),465);

@@ -13,15 +13,18 @@ namespace QingJian
         static readonly StringComparer Same=StringComparer.OrdinalIgnoreCase;
         readonly KeyUsageInventory inventory;
         readonly Dictionary<string,EmptyKeyReceipt> receipts=new Dictionary<string,EmptyKeyReceipt>(Same);
-        internal EmptyKeyUsage(KeyUsageInventory apps,IEnumerable<EmptyKeyReceipt> records)
+        readonly HistoryProbe probe;
+        readonly DateTime checkedUtc;
+        internal EmptyKeyUsage(KeyUsageInventory apps,IEnumerable<EmptyKeyReceipt> records,HistoryProbe history=null,DateTime? now=null)
         {
             inventory=apps;
+            probe=history;checkedUtc=now??DateTime.UtcNow;
             foreach(var record in records)
                 receipts[record.Path]=receipts.ContainsKey(record.Path)?null:record;
         }
         internal static EmptyKeyUsage Read(CancellationToken token)
         {
-            return new EmptyKeyUsage(KeyUsageInventory.Read(token),EmptyKeyReceipt.Load());
+            return new EmptyKeyUsage(KeyUsageInventory.Read(token),EmptyKeyReceipt.Load(),new HistoryProbe());
         }
         static bool SystemArea(string path)
         {
@@ -120,8 +123,10 @@ namespace QingJian
         internal void Assess(Finding item)
         {
             item.KeyEvidence=null;
+            item.HistoryEvidence=null;
             item.Recommended=false;
             string reason,association=inventory.Association(item.Path);
+            PastInstall.Result past;
             if(item.Path.StartsWith(@"HKCU\",StringComparison.Ordinal) && SystemArea(item.Path))
             {
                 item.KeyBadge="系统相关";
@@ -148,6 +153,14 @@ namespace QingJian
                 item.KeyBadge="卸载遗留";
                 reason="轻检跟踪卸载时核对过此项的安装目录。卸载后该项由有值变空，原登记和目录已消失，写入时间未再改变，未发现同名软件或进程。已自动勾选，删除前仍需确认。";
             }
+            else if(!receipts.ContainsKey(item.Path) &&
+                (past=PastInstall.Inspect(item,inventory,probe,checkedUtc))!=null)
+            {
+                item.HistoryEvidence=past.Proof;
+                item.Recommended=past.Proof!=null;
+                item.KeyBadge=past.Badge;
+                reason=past.Note;
+            }
             else
             {
                 item.KeyBadge="未见关联";
@@ -158,6 +171,13 @@ namespace QingJian
         }
         internal bool StillMatches(Finding item)
         {
+            if(item.HistoryEvidence!=null)
+            {
+                if(item.KeyEvidence!=null || !item.AutoPick || SystemArea(item.Path) ||
+                    receipts.ContainsKey(item.Path) || inventory.Association(item.Path)!="")return false;
+                var freshHistory=PastInstall.Inspect(item,inventory,probe,checkedUtc);
+                return freshHistory!=null && item.HistoryEvidence.SameAs(freshHistory.Proof);
+            }
             var prior=item.KeyEvidence;
             var fresh=Confirmed(item);
             return prior!=null && fresh!=null && prior.Written==fresh.Written && prior.RecordedUtc==fresh.RecordedUtc &&

@@ -93,9 +93,10 @@ namespace QingJian
 
         internal void Remove(Finding item)
         {
-            if(item!=null && item.Category==Category.EmptyKey && (item.Recommended || item.KeyEvidence!=null) &&
-                (!item.AutoPick || !EmptyKeyUsage.Read(System.Threading.CancellationToken.None).StillMatches(item)))
-                throw new IOException("软件关联或卸载证据已变化，已保留此项。请重新扫描。");
+            if(item!=null && item.Category==Category.EmptyKey && (item.Recommended || item.KeyEvidence!=null || item.HistoryEvidence!=null) &&
+                (!item.AutoPick || RegistryIgnore.Load(true).Contains(item.Path) ||
+                !EmptyKeyUsage.Read(System.Threading.CancellationToken.None).StillMatches(item)))
+                throw new IOException("软件关联、保护状态或核实依据已变化，已保留此项。请重新扫描。");
             if (item == null || item.InspectOnly || !item.Selected || !item.ModifiedLocal.HasValue ||
                 !(item.Category == Category.EmptyKey ? EmptyKeyScanner.CanRemove(item)
                   : item.Category == Category.Leftover && LeftoverScanner.CanRemove(item)))
