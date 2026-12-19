@@ -66,7 +66,7 @@ namespace QingJian
         internal string ExportText()
         {
             string[] rows={
-                "轻检 3.1.2   /   诊断摘要     "+Date.ToString("yyyy-MM-dd HH:mm"),
+                "轻检 3.1.3   /   诊断摘要     "+Date.ToString("yyyy-MM-dd HH:mm"),
                 Complete?"维护参考分    "+Score+" / 100":"部分数据缺失，本次未评分",
                 "磁盘最低可用比例    "+(Free<0?"未知":Free+"%")+"    ·    内存占用    "+(Memory<0?"未知":Memory+"%"),
                 "设备数    "+(Devices<0?"未知":Devices.ToString())+"    ·    缺少驱动    "+(Missing<0?"未知":Missing.ToString()),
@@ -86,7 +86,8 @@ namespace QingJian
         {
             double? load;string memory=ReadMemory(out load);
             if(load.HasValue)data.Memory=(int)Math.Floor(load.Value);
-            var system=ReadIssues("System",token);
+            data.Date=DateTime.Now;
+            var system=ReadIssues("System",token,data.Date);
             if(system.Available)data.Events=system.Critical;
             return "物理内存已用 "+memory+"  ·  近 24 小时系统错误和关键事件 "+system.Amount;
         }
@@ -95,18 +96,22 @@ namespace QingJian
     internal sealed partial class Desktop
     {
         const string ScoreFile="check-31.txt";
+        CheckReport displayedScore;
         static CheckReport LastScore(){return CheckReport.Parse(SafeStore.Read(ScoreFile));}
         void RenderScore()
         {
-            var data=LastScore();
+            var data=displayedScore=LastScore();
             bool valid=data!=null && data.Complete;
+            var details=Btn("ScoreDetails");
+            details.ToolTip=valid?"查看扣分原因和处理建议":data==null?"尚未体检，查看体检说明":"查看未评分原因";
+            System.Windows.Automation.AutomationProperties.SetName(details,valid?
+                "体检评分 "+data.Score+" 分，查看评分明细":details.ToolTip.ToString());
             Show("ScoreArc",valid);Show("PulseIcon",!valid);Show("ScoreNumber",valid);
             if(valid)
             {
                 Txt("ScoreLabel").Text=data.Score.ToString();
                 var ring=Get<Ellipse>("ScoreArc");
                 ring.StrokeDashArray=new DoubleCollection{Math.Max(0.01,(Math.PI*131/9)*data.Score/100.0),55};
-                ring.ToolTip=data.Advice();
             }
             Txt("CheckTitle").Text=data!=null?data.Title:"准备好检查电脑";
             Txt("CheckHint").Text=data==null?"只做检查，清理前由你确认":"上次体检   "+data.Date.ToString("yyyy-MM-dd HH:mm");

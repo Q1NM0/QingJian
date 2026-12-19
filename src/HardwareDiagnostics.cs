@@ -185,7 +185,7 @@ namespace QingJian
             catch(Exception){}
             if(!list.Any(x=>x.Group==label))list.Add(new MachineItem(label,"开机耗时未取得","当前设备未提供可读的启动性能记录。"));
         }
-        const int RecentLimit=200;
+        internal const int RecentLimit=200;
         sealed class Issues
         {
             internal bool Available;
@@ -197,10 +197,11 @@ namespace QingJian
             }
         }
 
-        static Issues ReadIssues(string log,CancellationToken token)
+        static Issues ReadIssues(string log,CancellationToken token,DateTime? checkTime=null)
         {
             var result=new Issues();
-            const string filter="*[System[(Level=1 or Level=2) and TimeCreated[timediff(@SystemTime) <= 86400000]]]";
+            var end=(checkTime??DateTime.UtcNow).ToUniversalTime();
+            string filter=HealthEvents.WindowFilter(end.AddHours(-24),end);
             try
             {
                 var q=new EventLogQuery(log,PathType.LogName,filter){ReverseDirection=true};

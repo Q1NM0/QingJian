@@ -88,7 +88,8 @@ namespace QingJian
             });
             ActionOf("OverviewBack",delegate{Overview(true);});
             ActionOf("DashFull",delegate{Overview(false);ToHome();RunScan(null,true);});
-            ActionOf("Health",delegate {Overview(false);ToHome();RunScan(null,false,true);});
+            ActionOf("Health",StartHealthCheck);
+            ActionOf("ScoreDetails",ShowScoreDetails);
             ActionOf("LastHealth",HealthLog);
             ActionOf("DriverToolsBtn",DriverTools);
             ActionOf("About",AboutPage);ActionOf("QuickUpdate",UpdatePage);

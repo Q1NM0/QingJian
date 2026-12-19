@@ -289,6 +289,8 @@ namespace QingJian
             if(busy || driverWorking || reviewOnly)return;
             var ui=new Sheet(this,"更新日志与版本历史",650);
             ui.Note("本机版本 "+ReleaseFeed.Current.ToString(3)+"    ·    随程序附带的发布记录");
+            ui.Note("3.1.3    体检扣分明细",true);
+            ui.Note("点击首页的体检评分，查看上次体检各项扣了几分、原因和处理建议。系统关键事件按体检前 24 小时的记录核对。");
             ui.Note("3.1.2    深色模式文字显示",true);
             ui.Note("修复「显示与性能」等窗口的下拉框浅底白字问题，增强列表选中项的文字对比度。");
             ui.Note("3.1.1    安装进度与结果提示",true);

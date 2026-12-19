@@ -59,6 +59,16 @@ namespace QingJian
             Click(d.Get<Button>(name));Pump();Check(opened,name);
             if(error!=null)throw error;
         }
+        static string VisibleText(Window w)
+        {
+            return string.Join("\n",Find<TextBlock>(w).Where(x=>x.IsVisible).Select(x=>x.Text));
+        }
+        static void ShowResult(CheckReport report)
+        {
+            SafeStore.Write("check-31.txt",report.SaveText());
+            Click(d.Get<Button>("CleanHome"));Pump();
+            Click(d.Get<Button>("OverviewBack"));Pump();
+        }
         static void Run()
         {
             SafeStore.TestRoot=Directory.CreateDirectory(Path.GetFullPath("minimal-"+Guid.NewGuid().ToString("N"))).FullName;
@@ -74,6 +84,7 @@ namespace QingJian
             new DisplaySettings{Alerts=false}.Save();Open();
             var shelf=d.Get<UniformGrid>("SimpleTools");
             Check(!d.MonitorActive && shelf.Children.Count==6 && !d.Get<UIElement>("ScoreArc").IsVisible,"quiet");
+            Dialog("ScoreDetails",w=>Check(VisibleText(w).Contains("还没有体检记录"),"first use"));
             Dialog("GlobalSearch",w=>{
                 var query=Find<TextBox>(w).Single();var list=Find<ListBox>(w).Single();
                 Check(list.Items.Count>=40,"tools");
@@ -98,8 +109,39 @@ namespace QingJian
             Check(Desktop.ManualMode && ScanControl.LoadMode()==2 && !d.MonitorActive,"manual");
             d.win.Close();SafeStore.Write("check-31.txt",saved.SaveText());Open();Pump();
             Check(!d.MonitorActive && requests==0 && d.Get<TextBlock>("ScoreLabel").Text=="15","manual relaunch and score");
+            var score=d.Get<Button>("ScoreDetails");
+            Check(score!=null && score.Focusable && score.IsTabStop,"score ring opens details");
+            Dialog("ScoreDetails",w=>{
+                string detail=string.Join("\n",Find<TextBlock>(w).Select(x=>x.Text));
+                Check(detail.Contains("体检评分明细") && detail.Contains("15") && detail.Contains("共扣 85 分"),"score breakdown total");
+                Check(detail.Contains("扣 30 分") && detail.Contains("扣 20 分") && detail.Contains("扣 15 分"),"loss breakdown");
+                Check(detail.Contains("磁盘地图") && detail.Contains("驱动更新") && detail.Contains("实时性能"),"suggestions");
+                Check(detail.Contains("4%") && detail.Contains("95%") && detail.Contains("8 条"),"observed values");
+            });
             Check(d.Get<UniformGrid>("SimpleTools").Children.Count==5 && d.AccentColor(true).R<124,"contrast & saved customization");
             Click(d.Get<Button>("ThemeBtn"));Pump();Check(d.AccentColor(false).R>d.AccentColor(true).R,"night");
+            var recent=new CheckReport{Date=DateTime.Now.AddDays(2),Events=1,Missing=0,Free=71,Memory=29};
+            ShowResult(recent);
+            Check(d.Get<TextBlock>("ScoreLabel").Text=="95","one critical event costs five points");
+            foreach(var p in new[]{new Point(97,97),new Point(97,132),new Point(97,30)})
+            {
+                var visiblePoint=score.TranslatePoint(p,d.win);
+                var hit=d.win.InputHitTest(visiblePoint) as DependencyObject;
+                string target=hit==null?"none":hit.GetType().Name;
+                while(hit!=null && hit!=score)hit=VisualTreeHelper.GetParent(hit);
+                Check(hit==score,"score click misses at "+p+" / "+visiblePoint+" ("+target+", "+score.RenderSize+")");
+            }
+            Dialog("ScoreDetails",w=>{
+                string text=VisibleText(w);
+                Check(text.Contains("共扣 5 分") && text.Contains("1 条") && text.Contains("71%") && text.Contains("29%"),"95 point detail");
+                var until=DateTime.UtcNow.AddSeconds(3);
+                while(text.Contains("正在核对") && DateTime.UtcNow<until){Pump();Thread.Sleep(10);text=VisibleText(w);}
+                Check(text.Contains("无法核对") && !text.Contains("Kernel-Power"),"no guessed event on unavailable history");
+            });
+            recent.Events=0;ShowResult(recent);
+            Dialog("ScoreDetails",w=>Check(VisibleText(w).Contains("均未扣分") && !VisibleText(w).Contains("正在核对"),"perfect result"));
+            recent.Memory=-1;ShowResult(recent);
+            Dialog("ScoreDetails",w=>Check(VisibleText(w).Contains("未评分") && VisibleText(w).Contains("内存占用"),"incomplete result"));
             Dialog("EditShelf",w=>{Click(w,"恢复默认");Click(w,"保存");});
             Check(d.Get<UniformGrid>("SimpleTools").Children.Count==6,"reset");
             Dialog("Appearance",w=>{Find<ComboBox>(w).First().SelectedIndex=2;Click(w,"保存");});

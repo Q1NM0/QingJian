@@ -17,7 +17,7 @@ using Microsoft.Win32.SafeHandles;
 
 [assembly: AssemblyTitle("轻检安装助手")]
 [assembly: AssemblyProduct("轻检安装助手")]
-[assembly: AssemblyVersion("3.1.2.0")]
+[assembly: AssemblyVersion("3.1.3.0")]
 [assembly: ComVisible(false)]
 
 namespace QingJianSetup

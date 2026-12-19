@@ -32,6 +32,7 @@ $tests = [ordered]@{
     StoragePlusTests      = @('--data-only') # The default also opens WPF windows.
     ServiceTests          = @()
     HardwareTests         = @()
+    HealthEventsTests     = @() # Synthetic log entries only.
     UpgradeTests          = @()
     DriverInventoryTests  = @()
     DriverReportTests     = @()
