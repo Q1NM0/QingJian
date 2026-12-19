@@ -199,6 +199,31 @@ namespace QingJian
                 foreach(var bytes in data)b.Write(bytes);
             }
         }
+        static void RegistryUsage()
+        {
+            var ctx=new ScanContext(new Options(),CancellationToken.None){Visited=5410};
+            var stamp=DateTime.UtcNow.AddDays(-2);
+            var sample=new EmptyKeyReceipt{Path=@"HKCU\SOFTWARE\Skypond\EchoPad",Name="EchoPad",Publisher="Skypond",
+                Registration=@"HKCU\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\EchoPad",
+                Location=Path.GetFullPath("missing-"+Guid.NewGuid().ToString("N")),Written=stamp.ToFileTimeUtc(),RecordedUtc=stamp.AddMinutes(1)};
+            var apps=new KeyUsageInventory(new DesktopApp[0],new[]{"DemoPlayer"},true);
+            var usage=new EmptyKeyUsage(apps,new[]{sample});
+            foreach(string path in new[]{sample.Path,@"HKCU\SOFTWARE\DemoStudio\DemoPlayer", @"HKCU\SOFTWARE\DemoBrowser\Extensions",
+                @"HKLM\SOFTWARE\DemoTools\Profiles",@"HKCU\SOFTWARE\AppDataLow\Software\Example"})
+            {
+                var item=new Finding(Category.EmptyKey,Path.GetFileName(path),path,"无子项，也没有任何值。",null,stamp.ToLocalTime());
+                ctx.Add(item);usage.Assess(item);
+            }
+            ctx.ApplyReviewedSelection();
+            d.ctx=ctx;d.Present();Pump();
+            Check(ctx.Results.Single(f=>f.Selected).Path==sample.Path,"only tracked product selected");
+            Check(d.Get<TextBlock>("TableNote").Text.Contains("1 个卸载遗留空项"),"explain preselected registry item");
+            Click("EmptyTab");Capture("registry-usage");
+            Click("None");Check(!ctx.Results.Any(f=>f.Selected),"deselect tracked key");
+            Click("Suggested");Check(ctx.Results.Single(f=>f.Selected).KeyEvidence!=null,"restore tracked recommendation");
+            CancelDialog("Remove","registry-warning",true);
+            Check(ctx.Operations.Count==0,"cancel tracked removal");
+        }
         static void AutoReview()
         {
             var sample=DateTime.Now.AddDays(-14);
@@ -222,8 +247,10 @@ namespace QingJian
                 row.Protect("占用中","请关闭相关程序后重新扫描。");mixed.Add(row);
             }
             for(int i=0;i<10;i++)
-                mixed.Add(new Finding(Category.EmptyKey,"示例软件 "+i,@"HKCU\SOFTWARE\Demo\Item "+i,"模拟空项",null,sample){
-                    ReviewNote="该项仍为空，软件仍可能使用它，请手动核对。"});
+            {
+                mixed.Add(new Finding(Category.EmptyKey,"示例软件 "+i,@"HKCU\SOFTWARE\Demo\Item "+i,"模拟空项",null,sample));
+                mixed.Results.Last().ReviewNote="该项仍为空，软件仍可能使用它，请手动核对。";
+            }
             d.ctx=mixed;d.Present();Capture("no-recommendations");
             var button=d.Get<Button>("Suggested");
             var note=d.Get<TextBlock>("TableNote");
@@ -277,6 +304,7 @@ namespace QingJian
                 DriverUi();
                 Click("OverviewBack");Click("ThemeBtn");Click("CleanHome");
                 AutoReview();
+                RegistryUsage();
                 Click("OverviewBack");Click("ThemeBtn");Click("CleanHome");
                 var test=new ScanContext(new Options(),CancellationToken.None);
                 var now=DateTime.Now.AddDays(-29);
@@ -340,9 +368,14 @@ namespace QingJian
                     d.ctx.Results.Count(f=>f.Category==Category.Junk), d.ctx.Results.Count(f=>f.Category==Category.EmptyKey),
                     d.ctx.Results.Count(f=>f.Category==Category.Leftover),d.ctx.Results.Count(f=>f.Selected),d.ctx.Skipped);
                 Check(d.ctx.Results.All(f=>f.Selected==f.AutoPick && (!f.Selectable || !String.IsNullOrEmpty(f.ReviewNote))),"only verified results selectable");
-                Console.WriteLine("Auto-review: {0} verified, {1} occupied, {2} still empty, {3} blocked or read-only",
+                foreach(var key in d.ctx.Results.Where(f=>f.Category==Category.EmptyKey && f.Selectable))
+                {
+                    Check(key.Badge!="仍为空" && key.ReviewNote.Contains("仍为空"),"empty key needs software usage assessment");
+                    if(key.Path.StartsWith(@"HKLM\"))Check(!key.AutoPick,"machine keys never picked automatically");
+                }
+                Console.WriteLine("Auto-review: {0} verified, {1} occupied, {2} assessed keys, {3} blocked or read-only",
                     d.ctx.Results.Count(f=>f.ReviewNote!=null),d.ctx.Results.Count(f=>f.InUse),
-                    d.ctx.Results.Count(f=>f.Badge=="仍为空"),d.ctx.Results.Count(f=>f.InspectOnly && !f.InUse));
+                    d.ctx.Results.Count(f=>f.KeyBadge!=null),d.ctx.Results.Count(f=>f.InspectOnly && !f.InUse));
                 d.win.Close();app.Shutdown();return 0;
             }
             catch(Exception e) {Console.WriteLine(e);return 1;}

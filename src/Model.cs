@@ -46,7 +46,10 @@ namespace QingJian
         public bool DriveJunk { get; set; }
         public bool InspectOnly { get; set; }
         public bool Selectable { get { return !InspectOnly; } }
-        internal bool AutoPick { get { return Recommended && Selectable && Category==Category.Junk && !DriveJunk; } }
+        internal EmptyKeyReceipt KeyEvidence;
+        internal string KeyBadge;
+        internal bool AutoPick { get { return Recommended && Selectable &&
+            (Category==Category.Junk && !DriveJunk || Category==Category.EmptyKey && KeyEvidence!=null); } }
         internal string ReviewNote { get; set; }
         public string Type { get { return Format.Type(Category); } }
         public string DisplayType
@@ -67,6 +70,7 @@ namespace QingJian
             {
                 if(lockReason!=null)return lockReason;
                 if(InspectOnly)return "仅查看";
+                if(Category==Category.EmptyKey && KeyBadge!=null)return KeyBadge;
                 if(AutoPick)return "推荐";
                 if(ReviewNote!=null && Category==Category.EmptyKey)return "仍为空";
                 if(ReviewNote!=null && Category==Category.Leftover)return "路径缺失";
@@ -76,11 +80,11 @@ namespace QingJian
         internal bool InUse { get {return lockReason=="占用中";} }
         internal void Protect(string badge,string note)
         {
-            lockReason=badge;InspectOnly=true;Recommended=false;Selected=false;ReviewNote=null;
+            lockReason=badge;InspectOnly=true;Recommended=false;Selected=false;ReviewNote=null;KeyEvidence=null;KeyBadge=null;
             Reason=Reason+"  "+note;
         }
-        public string Color { get { return InspectOnly ? "#566273" : Recommended ? "#087665" : "#996008"; } }
-        public string BadgeBg { get { return InspectOnly ? "#EEF1F5" : Recommended ? "#E1F5ED" : "#FFF3DC"; } }
+        public string Color { get { return InspectOnly ? "#566273" : AutoPick && Category==Category.Junk ? "#087665" : "#996008"; } }
+        public string BadgeBg { get { return InspectOnly ? "#EEF1F5" : AutoPick && Category==Category.Junk ? "#E1F5ED" : "#FFF3DC"; } }
         public string Risk { get { return InspectOnly || Category != Category.Junk ? "高" : Recommended && !DriveJunk ? "低" : "中"; } }
         public string Tip { get { return Path + "\n" + Reason + (String.IsNullOrEmpty(ReviewNote)?"":"\n自动核实    "+ReviewNote) + "\n" + Risk + "风险   ·   最后写入时间  " + Time; } }
         bool selected;
@@ -170,6 +174,7 @@ namespace QingJian
             }
             if (!seen.Add(item.Path)) return;
             if (item.Category != Category.Junk || item.DriveJunk) item.Recommended = false;
+            if (item.Category==Category.EmptyKey) {item.KeyEvidence=null;item.KeyBadge=null;item.ReviewNote=null;}
             if (item.Category == Category.Junk && SafeStore.Important(item.Path,true))
             {
                 item.Protect("已保护","可能是文档、存档或其他重要资料，已自动保护。");
@@ -202,13 +207,7 @@ namespace QingJian
             finally
             {
                 seen=null;ignored=null;
-                // Apply the default once, before users can change it. Never reselect on filtering or cleanup.
-                foreach(var item in Results)
-                {
-                    if(item.Selectable && String.IsNullOrEmpty(item.ReviewNote))
-                        item.Protect("未核实","未完成自动核实，请重新扫描。");
-                    item.Selected=item.AutoPick;
-                }
+                ApplyReviewedSelection();
             }
             Results.Sort(delegate(Finding a, Finding b) {
                 int c = b.Recommended.CompareTo(a.Recommended);
@@ -217,6 +216,16 @@ namespace QingJian
                 if (c == 0) c = StringComparer.OrdinalIgnoreCase.Compare(a.Path, b.Path);
                 return c;
             });
+        }
+        // Apply this once before presenting results, never on filter or tab changes.
+        internal void ApplyReviewedSelection()
+        {
+            foreach(var item in Results)
+            {
+                if(item.Selectable && String.IsNullOrEmpty(item.ReviewNote))
+                    item.Protect("未核实","未完成自动核实，请重新扫描。");
+                item.Selected=item.AutoPick;
+            }
         }
         void RunPart(string label, Action<ScanContext> scanner)
         {

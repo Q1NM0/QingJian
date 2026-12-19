@@ -59,7 +59,7 @@ namespace QingJian
                 token.ThrowIfCancellationRequested();
                 try
                 {
-                    using(var root=branch.OpenFolder())
+                    using(var root=KeyUsageInventory.OpenUninstall(branch))
                     {
                         if(root==null)continue;
                         foreach(string name in root.GetSubKeyNames())
@@ -68,7 +68,7 @@ namespace QingJian
                             try
                             {
                                 if(Clean(name,255)!=name || name.Contains("\\"))continue;
-                                using(var key=root.OpenSubKey(name,false))
+                                using(var key=KeyUsageInventory.OpenChild(root,name))
                                 {
                                     if(key==null)continue;
                                     var item=Read(branch.Prefix+name,machine?"本机":"当前用户",
@@ -238,6 +238,7 @@ namespace QingJian
             var ui=new Sheet(this,"跟踪卸载",715);ui.Dialog.Owner=owner;
             ui.Note(DriverRow.Join(app.Name,app.Version,app.Publisher),true);
             ui.Note("点「去系统卸载」后，轻检将在本机记录该应用的名称、版本、发布者和登记位置，以后可在「卸载残留」复查或移除记录。请在 Windows 里自行确认卸载，切回本窗口将自动复查一次。");
+            ui.Note("若能核实此软件的专属注册表项随卸载变空，轻检会在本机加密保存核实记录，最长 90 天。下次扫描会再次核对。");
             var status=ui.Note("正在记录卸载前的应用登记、程序路径和同名目录…",true);
             var list=new ListBox{Height=91,FontSize=13,Padding=new Thickness(4)};
             ui.Add(list);
@@ -261,6 +262,7 @@ namespace QingJian
             uninstall.IsEnabled=again.IsEnabled=review.IsEnabled=false;
             AppSnapshot after=null;
             AppSnapshot before=null;
+            EmptyKeyUsage.Pending pending=null;
             bool checking=false,watch=false,switched=false;
             var cts=new CancellationTokenSource();
             ui.Dialog.Closed+=delegate{cts.Cancel();};
@@ -285,10 +287,20 @@ namespace QingJian
                 status.Text="正在重新检查应用登记、程序路径和同名目录…";
                 try
                 {
-                    after=await Task.Run(()=>AppSnapshot.Capture(app,cts.Token));
+                    bool recorded=false;
+                    after=await Task.Run(delegate{
+                        var result=AppSnapshot.Capture(app,cts.Token);
+                        recorded=EmptyKeyUsage.Complete(pending,cts.Token);
+                        return result;
+                    });
                     if(cts.IsCancellationRequested)return;
                     var scan=after.Residue;
                     status.Text=after.Registration(app)+"\n当前发现 "+after.Dirs.Count+" 个目录，"+scan.Results.Count+" 条疑似登记残留。";
+                    if(recorded)
+                    {
+                        pending=null;
+                        status.Text+="\n已记录 1 个随卸载变空的专属项。下次清理扫描会复核后再推荐。";
+                    }
                     list.ItemsSource=after.Dirs;
                     show.Text=after.Compare(before);
                     review.IsEnabled=scan.Results.Count>0;
@@ -297,12 +309,25 @@ namespace QingJian
                 catch(Exception ex){status.Text="复查未完成。"+ex.Message;}
                 finally{checking=false;uninstall.IsEnabled=again.IsEnabled=true;}
             };
-            uninstall.Click+=delegate
+            uninstall.Click+=async delegate
             {
+                if(checking || cts.IsCancellationRequested)return;
+                checking=true;watch=false;pending=null;
+                uninstall.IsEnabled=again.IsEnabled=review.IsEnabled=false;
+                status.Text="正在核对软件登记和专属注册表项…";
+                try{pending=await Task.Run(()=>EmptyKeyUsage.Begin(app,cts.Token));}
+                catch(OperationCanceledException){return;}
+                finally
+                {
+                    checking=false;
+                    if(!cts.IsCancellationRequested)uninstall.IsEnabled=again.IsEnabled=true;
+                }
+                if(cts.IsCancellationRequested)return;
                 string note="";
                 try{UninstallTrace.Remember(app);}
                 catch(Exception ex)
                 {
+                    pending=null;
                     note="未保存跨次跟踪记录，仅本次可复查。"+ex.Message+"\n";
                 }
                 watch=true;switched=false;status.Text=note+"等待从 Windows 返回。请在系统中核对名称和版本。";

@@ -214,7 +214,7 @@ namespace QingJian
             if(trayIcon!=null)return;
             try
             {
-                trayIcon=new Forms.NotifyIcon{Text="轻检 3.1.4",Icon=System.Drawing.Icon.ExtractAssociatedIcon(Assembly.GetExecutingAssembly().Location)};
+                trayIcon=new Forms.NotifyIcon{Text="轻检 3.1.5",Icon=System.Drawing.Icon.ExtractAssociatedIcon(Assembly.GetExecutingAssembly().Location)};
                 trayIcon.ContextMenu=new Forms.ContextMenu();
                 trayIcon.ContextMenu.MenuItems.Add("打开轻检",delegate{ShowDesktop();});
                 trayIcon.ContextMenu.MenuItems.Add("通知中心",delegate{ShowDesktop();if(win.IsEnabled && !busy && !driverWorking)InboxPage();});

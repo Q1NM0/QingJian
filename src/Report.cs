@@ -186,9 +186,10 @@ namespace QingJian
             foreach (Finding f in results)
             {
                 if (f.Category != group) continue;
-                string badge = f.InspectOnly ? "review" : f.Recommended ? "ok" : "warning";
+                string badge = f.InspectOnly ? "review" : f.Category==Category.Junk && f.Recommended ? "ok" : "warning";
                 w.Write("<tr><td><strong>" + Text(f.Title) + "</strong><div class='path'>" +
-                    Text(f.Path) + "</div></td><td class='why'>" + Text(f.Reason) + "</td>");
+                    Text(f.Path) + "</div></td><td class='why'>" + Text(f.Reason) +
+                    (group==Category.EmptyKey && f.ReviewNote!=null?"<br>"+Text(f.ReviewNote):"") + "</td>");
                 if (files) w.Write("<td class='size'>" + Text(f.Size) + "</td>");
                 w.WriteLine("<td class='date'>" + (f.ModifiedLocal.HasValue ? Time(f.ModifiedLocal.Value) : "—") +
                     "</td><td class='flag'><span class='" + badge + "'>" + Text(f.Badge) + "</span></td></tr>");

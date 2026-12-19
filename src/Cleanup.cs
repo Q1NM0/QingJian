@@ -49,6 +49,8 @@ namespace QingJian
             if (keys + records > 0)
             {
                 ui.Note(String.Format("写入备份后删除    {0:N0} 个空项  ·  {1:N0} 条疑似卸载残留", keys, records), true).Foreground = Paint("#AC3936");
+                int tracked=chosen.Count(f=>f.Category==Category.EmptyKey && f.AutoPick);
+                if(tracked>0)ui.Note("其中 "+tracked+" 个空项有跟踪卸载证据。仍可能有其他程序使用，请核对下方路径。不确定时请取消。",true);
                 ui.Note("注册表项可能仍在使用，删除可能影响软件运行或卸载。将逐项备份为 .reg 文件，仅保留项和值。备份或复核失败会跳过。");
             }
             ui.Note("本次选中的全部路径",true);

@@ -170,6 +170,52 @@ namespace QingJian
                 return CheckCurrent(root, parts, 1, item.ModifiedLocal.Value);
         }
 
+        // Restricted to a single per-user product branch identified by the tracked installer.
+        // Use the same no-follow handles as the scanner, including every parent component.
+        internal static ProductKey Product(string path)
+        {
+            if(!IsApplicationPath(path) || !path.StartsWith(@"HKCU\SOFTWARE\",StringComparison.Ordinal))return null;
+            var p=path.Split('\\');
+            if(p.Length!=4)return null;
+            using(var root=new SafeRegistryHandle(new IntPtr((int)RegistryHive.CurrentUser),false))
+                return ReadProduct(root,p,1);
+        }
+        internal sealed class ProductKey
+        {
+            internal long Written;
+            internal string InstallLocation;
+            internal bool Empty;
+        }
+        static ProductKey ReadProduct(SafeRegistryHandle parent,string[] p,int index)
+        {
+            SafeRegistryHandle handle;
+            int status=Open(parent,p[index],out handle);
+            using(handle)
+            {
+                int children,values;
+                long time;
+                if(status!=0 || Query(handle,out children,out values,out time)!=0)return null;
+                if(index<p.Length-1)return children>0?ReadProduct(handle,p,index+1):null;
+                if(children!=0 || !ToLocal(time).HasValue)return null;
+                if(values==0)return new ProductKey{Empty=true,Written=time};
+                string location=null;
+                using(var key=RegistryKey.FromHandle(handle,Environment.Is64BitOperatingSystem?RegistryView.Registry64:RegistryView.Registry32))
+                {
+                    foreach(string name in new[]{"InstallLocation","InstallDir","InstallPath","Install_Dir"})
+                    {
+                        object raw=key.GetValue(name,null,RegistryValueOptions.DoNotExpandEnvironmentNames);
+                        if(raw==null)continue;
+                        string dir=(raw as string??"").TrimEnd('\\');
+                        if(!UpgradeBackup.LocalSyntax(dir) || (location!=null && !String.Equals(location,dir,StringComparison.OrdinalIgnoreCase)))return null;
+                        location=dir;
+                    }
+                    long check;
+                    if(Query(handle,out children,out values,out check)!=0 || check!=time || children!=0 || values==0)return null;
+                }
+                return location==null?null:new ProductKey{Written=time,InstallLocation=location};
+            }
+        }
+
         private static bool CheckCurrent(SafeRegistryHandle parent, string[] parts, int i, DateTime expected)
         {
             SafeRegistryHandle key;

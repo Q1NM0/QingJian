@@ -48,7 +48,12 @@ namespace QingJian
             if(!Valid(app))throw new IOException("应用登记不完整。");
             Save(app,true);
         }
-        internal static void Forget(DesktopApp app){Save(app,false);}
+        internal static void Forget(DesktopApp app)
+        {
+            foreach(var row in EmptyKeyReceipt.Load().Where(r=>String.Equals(r.Registration,app.Key,StringComparison.OrdinalIgnoreCase)))
+                EmptyKeyReceipt.Forget(row.Path);
+            Save(app,false);
+        }
         static void Save(DesktopApp app,bool keep)
         {
             lock(SafeStore.gate)

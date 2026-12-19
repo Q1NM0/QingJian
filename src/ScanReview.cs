@@ -16,6 +16,7 @@ namespace QingJian
             context.Checkpoint();
             if(!context.Options.Junk && !context.Options.EmptyKey && !context.Options.Leftover)return;
             bool filesReady=false;
+            EmptyKeyUsage usage=null;
             HashSet<string> ignored=null;
             if(context.Options.Junk)
             {
@@ -44,7 +45,14 @@ namespace QingJian
                     else if(ignored==null)item.Protect("未通过","忽略名单无法读取，已跳过。");
                     else if(ignored.Contains(item.Path))item.Protect("已忽略","该项已加入忽略名单。");
                     else if(item.Category==Category.EmptyKey && EmptyKeyScanner.CanRemove(item))
-                        item.ReviewNote="该项仍为空，写入时间未变。软件仍可能使用它，请手动核对。";
+                    {
+                        if(usage==null)
+                        {
+                            context.Stage("核对空项与软件的关联");
+                            usage=EmptyKeyUsage.Read(context.Token);
+                        }
+                        usage.Assess(item);
+                    }
                     else if(item.Category==Category.Leftover && LeftoverScanner.CanRemove(item))
                         item.ReviewNote="登记信息未变，相关路径仍然缺失。请核实软件是否确已卸载。";
                     else
