@@ -69,6 +69,7 @@ namespace QingJian
             Click(d.Get<Button>("CleanHome"));Pump();
             Click(d.Get<Button>("OverviewBack"));Pump();
         }
+        static void ToggleTools(){Click(d.Get<Button>("ModeSwitch"));Pump();}
         static void Run()
         {
             SafeStore.TestRoot=Directory.CreateDirectory(Path.GetFullPath("minimal-"+Guid.NewGuid().ToString("N"))).FullName;
@@ -83,8 +84,9 @@ namespace QingJian
             Check(!Desktop.ValidAccent("#ABCDEG") && Desktop.ValidAccent("#FFFFFF"),"custom color");
             new DisplaySettings{Alerts=false}.Save();Open();
             var shelf=d.Get<UniformGrid>("SimpleTools");
-            Check(!d.MonitorActive && shelf.Children.Count==6 && !d.Get<UIElement>("ScoreArc").IsVisible,"quiet");
+            Check(!d.MonitorActive && shelf.Children.Count==4 && !d.Get<UIElement>("ScoreArc").IsVisible,"quiet");
             Dialog("ScoreDetails",w=>Check(VisibleText(w).Contains("还没有体检记录"),"first use"));
+            ToggleTools();
             Dialog("GlobalSearch",w=>{
                 var query=Find<TextBox>(w).Single();var list=Find<ListBox>(w).Single();
                 Check(list.Items.Count>=40,"tools");
@@ -95,12 +97,15 @@ namespace QingJian
             });
             Check(d.Get<Grid>("Home").IsVisible && !d.Get<ScrollViewer>("Overview").IsVisible,"navigated");
             Click(d.Get<Button>("OverviewBack"));Pump();
+            ToggleTools();
             Dialog("EditShelf",w=>{
                 var left=Find<ListBox>(w).First();left.SelectedIndex=1;Click(w,"上移");left.SelectedIndex=2;Click(w,"隐藏  ›");
-                Check(left.Items.Count==5,"hide");
+                Check(left.Items.Count==3,"hide");
                 Click(w,"保存");
             });
-            Check(shelf.Children.Count==5 && shelf.Children[0]==d.Get<Button>("Slim"),"order");
+            ToggleTools();
+            Check(shelf.Children.Count==3 && shelf.Children[0]==d.Get<Button>("Disks"),"order");
+            ToggleTools();
             Dialog("Appearance",w=>{
                 var picks=Find<ComboBox>(w).ToList();
                 picks[0].SelectedIndex=0;picks[1].SelectedIndex=2;picks[2].SelectedIndex=4;
@@ -118,8 +123,10 @@ namespace QingJian
                 Check(detail.Contains("磁盘地图") && detail.Contains("驱动更新") && detail.Contains("实时性能"),"suggestions");
                 Check(detail.Contains("4%") && detail.Contains("95%") && detail.Contains("8 条"),"observed values");
             });
-            Check(d.Get<UniformGrid>("SimpleTools").Children.Count==5 && d.AccentColor(true).R<124,"contrast & saved customization");
+            Check(d.Get<UniformGrid>("SimpleTools").Children.Count==3 && d.AccentColor(true).R<124,"contrast & saved customization");
+            ToggleTools();
             Click(d.Get<Button>("ThemeBtn"));Pump();Check(d.AccentColor(false).R>d.AccentColor(true).R,"night");
+            ToggleTools();
             var recent=new CheckReport{Date=DateTime.Now.AddDays(2),Events=1,Missing=0,Free=71,Memory=29};
             ShowResult(recent);
             Check(d.Get<TextBlock>("ScoreLabel").Text=="95","one critical event costs five points");
@@ -142,9 +149,13 @@ namespace QingJian
             Dialog("ScoreDetails",w=>Check(VisibleText(w).Contains("均未扣分") && !VisibleText(w).Contains("正在核对"),"perfect result"));
             recent.Memory=-1;ShowResult(recent);
             Dialog("ScoreDetails",w=>Check(VisibleText(w).Contains("未评分") && VisibleText(w).Contains("内存占用"),"incomplete result"));
+            ToggleTools();
             Dialog("EditShelf",w=>{Click(w,"恢复默认");Click(w,"保存");});
-            Check(d.Get<UniformGrid>("SimpleTools").Children.Count==6,"reset");
+            ToggleTools();
+            Check(d.Get<UniformGrid>("SimpleTools").Children.Count==4,"reset");
+            ToggleTools();
             Dialog("Appearance",w=>{Find<ComboBox>(w).First().SelectedIndex=2;Click(w,"保存");});
+            ToggleTools();
             Check(d.MonitorActive,"monitor opt in");
             d.win.WindowState=WindowState.Minimized;Pump();Check(!d.MonitorActive,"minimized");
             d.win.WindowState=WindowState.Normal;Pump();Check(d.MonitorActive,"restore");

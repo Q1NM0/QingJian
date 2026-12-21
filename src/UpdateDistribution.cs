@@ -289,6 +289,8 @@ namespace QingJian
             if(busy || driverWorking || reviewOnly)return;
             var ui=new Sheet(this,"更新日志与版本历史",650);
             ui.Note("本机版本 "+ReleaseFeed.Current.ToString(3)+"    ·    随程序附带的发布记录");
+            ui.Note("3.2.0    精简首页与结果列表",true);
+            ui.Note("首页突出体检评分和「一键体检」。点击评分看扣分原因，其他功能可在「全部工具」中找到。体检和清理扫描完成后先显示结论，需要核对时再打开明细。清理前仍须确认。");
             ui.Note("3.1.8    追踪空注册表项的创建来源",true);
             ui.Note("空项删除后再次出现时，轻检会查找已有的创建记录。点「详情」查看证据，也可以点「追踪来源」，观察接下来 5、10 或 30 分钟内的创建操作。随时可停止，关闭追踪窗口或到时自动结束。");
             ui.Note("3.1.7    保护软件会重新创建的空项",true);

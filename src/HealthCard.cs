@@ -16,6 +16,7 @@ namespace QingJian
     internal sealed class CheckReport
     {
         internal int Missing=-1,Memory=-1,Free=-1,Events=-1,Devices=-1;
+        internal int PowerEvents=-1;
         internal int Visited,Files,Keys,Skipped;
         internal long Bytes;
         internal bool Partial;
@@ -34,14 +35,23 @@ namespace QingJian
             if(MemoryLoss>0)return "内存占用偏高";
             return "本次检查状态良好";
         }}
+        internal string HomeStatus { get {
+            if(!Complete)return "上次体检未完成，暂未评分";
+            if(DiskLoss>0)return "磁盘可用空间最低只剩 "+Free+"%";
+            if(DeviceLoss>0)return "上次发现 "+Missing+" 台设备缺少驱动";
+            if(EventLoss>0)return PowerEvents==Events?"上次检测到 "+Events+" 次非正常关机":"上次检测到 "+Events+" 条系统关键事件";
+            if(MemoryLoss>0)return "上次体检时内存占用 "+Memory+"%";
+            return "上次体检状态良好";
+        }}
         internal string SaveText()
         {
-            return String.Join("|",Date.Ticks,Missing,Memory,Free,Events,Devices,Visited,Files,Keys,Skipped,Bytes,Partial?1:0);
+            return String.Join("|",Date.Ticks,Missing,Memory,Free,Events,Devices,Visited,Files,Keys,Skipped,Bytes,Partial?1:0)+
+                (PowerEvents>0 && PowerEvents<=Events?"|41="+PowerEvents:"");
         }
         internal static CheckReport Parse(string text)
         {
             var p=text.Trim().Split('|');long ticks,bytes;int value;
-            if(p.Length!=12 || !long.TryParse(p[0],out ticks) || ticks<=0 || ticks>DateTime.MaxValue.Ticks ||
+            if((p.Length!=12 && p.Length!=13) || !long.TryParse(p[0],out ticks) || ticks<=0 || ticks>DateTime.MaxValue.Ticks ||
                 !long.TryParse(p[10],out bytes) || bytes<0 || (p[11]!="0" && p[11]!="1"))return null;
             var values=new int[10];
             for(int i=1;i<10;i++)
@@ -49,7 +59,10 @@ namespace QingJian
                 if(!int.TryParse(p[i],out value) || value<(i<6?-1:0) || ((i==2 || i==3) && value>100))return null;
                 values[i]=value;
             }
-            return new CheckReport{Date=new DateTime(ticks),Missing=values[1],Memory=values[2],Free=values[3],Events=values[4],
+            int power=-1;
+            if(p.Length==13 && (!p[12].StartsWith("41=",StringComparison.Ordinal) || !Int32.TryParse(p[12].Substring(3),out power) ||
+                power<1 || power>values[4]))return null;
+            return new CheckReport{Date=new DateTime(ticks),Missing=values[1],Memory=values[2],Free=values[3],Events=values[4],PowerEvents=power,
                 Devices=values[5],Visited=values[6],Files=values[7],Keys=values[8],Skipped=values[9],Bytes=bytes,Partial=p[11]=="1"};
         }
         internal string Advice()
@@ -66,7 +79,7 @@ namespace QingJian
         internal string ExportText()
         {
             string[] rows={
-                "轻检 3.1.8   /   诊断摘要     "+Date.ToString("yyyy-MM-dd HH:mm"),
+                "轻检 3.2.0   /   诊断摘要     "+Date.ToString("yyyy-MM-dd HH:mm"),
                 Complete?"维护参考分    "+Score+" / 100":"部分数据缺失，本次未评分",
                 "磁盘最低可用比例    "+(Free<0?"未知":Free+"%")+"    ·    内存占用    "+(Memory<0?"未知":Memory+"%"),
                 "设备数    "+(Devices<0?"未知":Devices.ToString())+"    ·    缺少驱动    "+(Missing<0?"未知":Missing.ToString()),
@@ -88,7 +101,7 @@ namespace QingJian
             if(load.HasValue)data.Memory=(int)Math.Floor(load.Value);
             data.Date=DateTime.Now;
             var system=ReadIssues("System",token,data.Date);
-            if(system.Available)data.Events=system.Critical;
+            if(system.Available){data.Events=system.Critical;data.PowerEvents=system.PowerEvents;}
             return "物理内存已用 "+memory+"  ·  近 24 小时系统错误和关键事件 "+system.Amount;
         }
     }
@@ -111,9 +124,13 @@ namespace QingJian
             {
                 Txt("ScoreLabel").Text=data.Score.ToString();
                 var ring=Get<Ellipse>("ScoreArc");
-                ring.StrokeDashArray=new DoubleCollection{Math.Max(0.01,(Math.PI*131/9)*data.Score/100.0),55};
+                ring.StrokeDashArray=new DoubleCollection{(Math.PI*159/9)*data.Score/100.0,60};
             }
-            Txt("CheckTitle").Text=data!=null?data.Title:"准备好检查电脑";
+            Txt("CheckTitle").Text=data!=null?data.HomeStatus:"准备好检查电脑";
+            var reason=Btn("CheckReason");
+            System.Windows.Automation.AutomationProperties.SetName(reason,Txt("CheckTitle").Text+"，查看评分明细");
+            var dot=Get<Ellipse>("FocusDot");
+            dot.Fill=data!=null && (!valid || data.Score<100)?Paint("#AD610C"):(Brush)win.FindResource("FocusAccent");
             Txt("CheckHint").Text=data==null?"只做检查，清理前由你确认":"上次体检   "+data.Date.ToString("yyyy-MM-dd HH:mm");
             Txt("HealthStamp").Text=new[]{"极简运行   ·   仅手动检查","轻量运行   ·   关闭窗口即退出","主动提醒   ·   最小化暂停刷新"}[activeMode];
         }

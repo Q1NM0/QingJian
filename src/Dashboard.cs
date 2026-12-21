@@ -19,14 +19,15 @@ namespace QingJian
         internal int Zoom=100,Low=10,Age=30;
         internal void Save()
         {
-            SafeStore.Write("display-v3.txt",String.Join("|",Compact,Tray,Game,Alerts,Zoom,Low,Age));
+            SafeStore.Write("display-v3.txt",String.Join("|",Compact?"True":"Hidden",Tray,Game,Alerts,Zoom,Low,Age));
         }
         internal static DisplaySettings Load()
         {
             var d=new DisplaySettings();
             string[] p=SafeStore.Read("display-v3.txt").Split('|');
             if(p.Length!=7)return d;
-            d.Compact=p[0]=="True"; d.Tray=p[1]=="True"; d.Game=p[2]!="False"; d.Alerts=p[3]!="False";
+            // In 3.1 a saved False only meant that the tool catalog was open.
+            d.Compact=p[0]!="Hidden"; d.Tray=p[1]=="True"; d.Game=p[2]!="False"; d.Alerts=p[3]!="False";
             int n;
             if(int.TryParse(p[4],out n) && new[]{90,100,110,120,130}.Contains(n))d.Zoom=n;
             if(int.TryParse(p[5],out n) && new[]{5,10,15,20}.Contains(n))d.Low=n;
@@ -46,15 +47,28 @@ namespace QingJian
         string previousNotice="";
         void InitDashboard()
         {
-            ActionOf("DiskTrend",TrendPage);
             ActionOf("Appearance",DisplayPage);ActionOf("Inbox",InboxPage);
-            ActionOf("ModeSwitch",delegate{display.Compact=!display.Compact;SaveDisplay();});
+            ActionOf("ModeSwitch",delegate{SetToolsPage(!toolsOpen);});
+            win.PreviewKeyDown+=delegate(object sender,System.Windows.Input.KeyEventArgs e){
+                if(e.Key==System.Windows.Input.Key.Escape && toolsOpen && Get<ScrollViewer>("Overview").IsVisible && !busy)
+                {SetToolsPage(false);e.Handled=true;}
+            };
             win.SizeChanged+=delegate{FitDisplay();};
             LayoutTools(); FitDisplay();
         }
+        bool toolsOpen;
+        void SetToolsPage(bool open)
+        {
+            toolsOpen=open;
+            LayoutTools();
+            Get<ScrollViewer>("Overview").ScrollToTop();
+        }
         void LayoutTools()
         {
-            Show("ProTools",!display.Compact);Show("SimpleTools",display.Compact);
+            Show("ProTools",toolsOpen);Show("FocusPanel",!toolsOpen);
+            Show("QuickStrip",display.Compact);
+            Txt("CatalogAction").Text=toolsOpen?"返回首页":"全部工具";
+            Show("CatalogIcon",!toolsOpen);
             RenderShelf();
         }
         void FitDisplay()
@@ -66,6 +80,12 @@ namespace QingJian
             var grid=(Grid)win.Content;
             var old=grid.LayoutTransform as ScaleTransform;
             if(old==null || Math.Abs(old.ScaleX-scale)>.002)grid.LayoutTransform=new ScaleTransform(scale,scale);
+            bool small=h/scale<675;
+            var ring=Get<Viewbox>("FocusRing");
+            ring.Width=ring.Height=small?174:211;
+            var strip=Get<Border>("QuickStrip");
+            strip.Margin=new Thickness(0,small?22:42,0,0);
+            strip.Padding=new Thickness(0,small?10:21,0,0);
         }
         void SaveDisplay()
         {
@@ -214,7 +234,7 @@ namespace QingJian
             if(trayIcon!=null)return;
             try
             {
-                trayIcon=new Forms.NotifyIcon{Text="轻检 3.1.8",Icon=System.Drawing.Icon.ExtractAssociatedIcon(Assembly.GetExecutingAssembly().Location)};
+                trayIcon=new Forms.NotifyIcon{Text="轻检 3.2.0",Icon=System.Drawing.Icon.ExtractAssociatedIcon(Assembly.GetExecutingAssembly().Location)};
                 trayIcon.ContextMenu=new Forms.ContextMenu();
                 trayIcon.ContextMenu.MenuItems.Add("打开轻检",delegate{ShowDesktop();});
                 trayIcon.ContextMenu.MenuItems.Add("通知中心",delegate{ShowDesktop();if(win.IsEnabled && !busy && !driverWorking)InboxPage();});
@@ -233,7 +253,7 @@ namespace QingJian
         async void RefreshNotices()
         {
             if(checking || !monitoring)return;
-            if(!display.Alerts){notices.Clear();Txt("InboxText").Text="通知";noticeChanged();return;}
+            if(!display.Alerts){notices.Clear();Txt("InboxText").Text="通知";Show("AlertNotice",false);noticeChanged();return;}
             if(win.WindowState==WindowState.Minimized)return;
             checking=true;noticeChanged();
             var days=display.Age;var low=display.Low;
@@ -265,6 +285,8 @@ namespace QingJian
             if(!display.Alerts || display.Low!=low || display.Age!=days){RefreshNotices();return;}
             notices.Clear();notices.AddRange(result);
             Txt("InboxText").Text=notices.Count==0?"通知":"通知 "+notices.Count;
+            Btn("AlertNotice").Content=Txt("InboxText").Text;
+            Show("AlertNotice",notices.Count!=0);
             noticeChanged();
             string summary=String.Join("\n",notices);
             if(activeMode==2 && win.WindowState!=WindowState.Minimized && trayIcon!=null && summary!="" && summary!=previousNotice && (DateTime.UtcNow-lastAlert).TotalHours>=2)

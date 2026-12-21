@@ -83,17 +83,18 @@ namespace QingJian
             ApplyPalette();
             BuildShelf(); InitDashboard();
             ActionOf("ThemeBtn",delegate {
-                night=!night; ApplyPalette(); RenderShelf(); FillDisks();
+                night=!night; ApplyPalette(); RenderShelf(); FillDisks();RenderScore();
                 try{SafeStore.Write("appearance.txt",night?"dark":"light");}catch(Exception e){Tell("主题本次有效，无法写入设置。\n"+e.Message);}
             });
             ActionOf("OverviewBack",delegate{Overview(true);});
             ActionOf("DashFull",delegate{Overview(false);ToHome();RunScan(null,true);});
             ActionOf("Health",StartHealthCheck);
             ActionOf("ScoreDetails",ShowScoreDetails);
+            ActionOf("CheckReason",ShowScoreDetails);
             ActionOf("LastHealth",HealthLog);
             ActionOf("DriverToolsBtn",DriverTools);
             ActionOf("About",AboutPage);ActionOf("QuickUpdate",UpdatePage);
-            ActionOf("DiskMore",SpacePage);
+            ActionOf("DiskNotice",DiskPage);ActionOf("AlertNotice",InboxPage);
             Overview(true);
         }
         void Overview(bool visible)
@@ -102,6 +103,7 @@ namespace QingJian
             Show("Overview",visible);Show("OverviewNav",visible);
             Show("OverviewBack",!visible);Show("Toolbar",!visible);
             if(!visible)return;
+            if(toolsOpen)SetToolsPage(false);
             ReleaseScanView();
             Show("Home",false);Show("Results",false);Show("DriverPage",false);Show("DriverNav",false);
             FillDisks();
@@ -119,14 +121,12 @@ namespace QingJian
             ui.Cancel();ui.Show();
         }
 
-        static string HealthResult(ScanContext c)
+        static string HealthResult(ScanContext c,CheckSummary current=null)
         {
-            var report=new CheckReport{Visited=c.Visited,Skipped=c.Skipped,Partial=c.Incomplete,
-                Files=c.Results.Count(f=>f.Category==Category.Junk),Bytes=c.Results.Where(f=>f.Category==Category.Junk).Sum(f=>f.Bytes??0),
-                Keys=c.Results.Count(f=>f.Category==Category.Leftover || f.Category==Category.EmptyKey)};
-            string text="已检查 "+c.Visited.ToString("N0")+" 处，垃圾文件 "+c.Results.Count(f=>f.Category==Category.Junk)+
-                " 个，共 "+Format.Size(c.Results.Where(f=>f.Category==Category.Junk).Sum(f=>f.Bytes??0))+"。空项与疑似残留 "+
-                c.Results.Count(f=>f.Category==Category.EmptyKey || f.Category==Category.Leftover)+" 条。跳过 "+c.Skipped+" 处。";
+            if(current==null)current=new CheckSummary();
+            var report=current.Begin(c);
+            string text="已检查 "+c.Visited.ToString("N0")+" 处，垃圾文件 "+report.Files+
+                " 个，共 "+Format.Size(report.Bytes)+"。空项与疑似残留 "+report.Keys+" 条。跳过 "+c.Skipped+" 处。";
             if(c.Incomplete)text+=" 扫描未完整完成。";
             c.Stage("读取设备驱动");
             try
@@ -134,11 +134,12 @@ namespace QingJian
                 var inventory=DriverInventory.Read(c.Token);
                 report.Devices=inventory.Devices.Count;
                 if(inventory.Complete && report.Devices>0)report.Missing=inventory.Devices.Count(x=>x.ProblemCode==28);
-                text+="\n设备 "+inventory.Devices.Count+" 个，缺少驱动 "+inventory.Devices.Count(x=>x.ProblemCode==28)+" 个，已禁用 "+
+                current.Devices="设备 "+inventory.Devices.Count+" 个，缺少驱动 "+inventory.Devices.Count(x=>x.ProblemCode==28)+" 个，已禁用 "+
                     inventory.Devices.Count(x=>x.ProblemCode==22)+" 个。"+(inventory.Complete?"":"设备清单不完整。")+"未联网查询更新。";
             }
             catch(OperationCanceledException){throw;}
-            catch{text+="\n未能读取本机设备。";}
+            catch{current.Devices="未能读取本机设备。";}
+            text+="\n"+current.Devices;
             c.Stage("读取内存与系统事件");
             try{text+="\n"+MachineHealth.CaptureStatus(report,c.Token);}catch(OperationCanceledException){throw;}catch{text+="\n系统状态数据不可用。";}
             foreach(string root in DiskCatalog.ReadyRoots())
@@ -147,15 +148,16 @@ namespace QingJian
                 try{
                     var d=new DriveInfo(root);
                     int free=(int)Math.Floor(100.0*d.AvailableFreeSpace/Math.Max(1,d.TotalSize));
-                    report.Free=report.Free<0?free:Math.Min(free,report.Free);
-                    text+="\n"+root[0]+" 盘    "+DiskCatalog.Description(root);
-                }catch{report.Partial=true;}
+                    string disk=DiskCatalog.Description(root);
+                    current.Disk(root[0].ToString(),free,disk);
+                    text+="\n"+root[0]+" 盘    "+disk;
+                }catch{current.MissingDisk(root[0].ToString());}
             }
             c.Token.ThrowIfCancellationRequested();
             string heading=report.Complete?"维护参考分    "+report.Score+" / 100":"本次未评分";
             string detail=heading+"\n"+report.Advice()+"\n\n"+text;
             try{SafeStore.Write(ScoreFile,report.SaveText());}
-            catch{detail+="\n评分记录未写入数据目录。";}
+            catch{current.ScoreNotSaved=true;detail+="\n评分记录未写入数据目录。";}
             return detail;
         }
         static void StoreHealth(string text,string trigger)
@@ -192,17 +194,14 @@ namespace QingJian
             else ui.Readable(log.Replace("\n","\r\n\r\n").Replace("\t","\r\n"),355);
             ui.Cancel();ui.Show();
         }
-        void HealthOverview(string summary)
+        internal void HealthOverview(CheckSummary current)
         {
-            var ui=new Sheet(this,"本机体检结果",600);
-            var sections=summary.Split(new[]{"\n\n"},2,StringSplitOptions.None);
-            var heading=sections[0].Split(new[]{'\n'},2);
-            var score=ui.Note(heading[0],true);score.FontSize=18;score.LineHeight=26;
-            score.Foreground=new SolidColorBrush(AccentColor(false));
-            if(heading.Length>1)ui.Note(heading[1]);
-            if(sections.Length>1){ui.Note("本次检查",true);ui.Note(sections[1]);}
-            ui.Note("体检只做检查，清理前会再次确认。");
-            var data=LastScore();if(data!=null && !summary.Contains("评分记录未写入"))ui.Button("导出摘要","Link",delegate{ExportScore(data);});
+            var ui=new Sheet(this,"体检结果",598);
+            var report=current.Report;
+            AddCheckSummary(ui,current);
+            if(current.ScoreNotSaved)ui.Note("评分记录未写入数据目录。本次结果仍可导出。",true).Foreground=Paint("#984411");
+            if(current.HistoryNotSaved)ui.Note("未能保存本次体检记录。",true).Foreground=Paint("#984411");
+            ui.Button("导出摘要","Link",delegate{ExportScore(report);});
             ui.Button("驱动检测","Btn",delegate{ui.Dialog.DialogResult=true;});
             var done=ui.Button("查看清理结果","Main",delegate{ui.Dialog.DialogResult=false;});
             done.IsCancel=true;done.IsDefault=true;

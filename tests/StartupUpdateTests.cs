@@ -102,6 +102,8 @@ namespace QingJian
             watcher.Start();
             if(manual)
             {
+                Click((Button)d.win.FindName("ModeSwitch"));
+                Check(((Button)d.win.FindName("QuickUpdate")).IsVisible,"manual update visible in tools");
                 d.win.Dispatcher.BeginInvoke(new Action(()=>source.SetResult(feed)),DispatcherPriority.ApplicationIdle);
                 Click((Button)d.win.FindName("QuickUpdate"));
             }

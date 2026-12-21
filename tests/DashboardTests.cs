@@ -64,14 +64,18 @@ namespace QingJian
                 Desktop.CountData(SafeStore.Data,(kind,n)=>{if(kind=="快照与备份")bytes+=n;},CancellationToken.None,ref errors);
                 Check(bytes==123 && errors==0,"backup category");
                 var app=new Application{ShutdownMode=ShutdownMode.OnExplicitShutdown};
-                new DisplaySettings{Zoom=120,Alerts=false,Compact=false}.Save();
+                const string previous="False|False|True|False|120|10|30";
+                SafeStore.Write("display-v3.txt",previous);
                 var main=new Desktop();
                 main.win.WindowStartupLocation=WindowStartupLocation.Manual;main.win.Top=main.win.Left=-20000;
                 main.win.ShowInTaskbar=false;main.win.Opacity=0;main.win.ShowActivated=false;
                 main.EnableDashboardMonitoring();main.win.Show();main.win.UpdateLayout();
-                Click(main,"ModeSwitch");main.win.UpdateLayout();
                 Check(main.Get<FrameworkElement>("SimpleTools").IsVisible && !main.Get<FrameworkElement>("ProTools").IsVisible,"compact");
-                Check(DisplaySettings.Load().Compact,"saved mode");
+                Check(DisplaySettings.Load().Compact && DisplaySettings.Load().Zoom==120,"old preferences");
+                Click(main,"ModeSwitch");main.win.UpdateLayout();
+                Check(main.Get<FrameworkElement>("ProTools").IsVisible,"tools");
+                Click(main,"ModeSwitch");main.win.UpdateLayout();
+                Check(main.Get<FrameworkElement>("SimpleTools").IsVisible && SafeStore.Read("display-v3.txt")==previous,"catalog preserves preferences");
                 Click(main,"ModeSwitch");main.win.UpdateLayout();
                 foreach(string id in new[]{"Appearance","Inbox","Growth","DiskTrend","Slim","MaintenanceHubBtn","UpdateTools"})
                 {

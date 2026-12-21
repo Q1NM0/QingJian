@@ -17,7 +17,7 @@ using Microsoft.Win32.SafeHandles;
 
 [assembly: AssemblyTitle("轻检安装助手")]
 [assembly: AssemblyProduct("轻检安装助手")]
-[assembly: AssemblyVersion("3.1.8.0")]
+[assembly: AssemblyVersion("3.2.0.0")]
 [assembly: ComVisible(false)]
 
 namespace QingJianSetup
@@ -1282,7 +1282,7 @@ namespace QingJianSetup
                 choices[i].Checked=choices[i].Enabled && (package.Installed?package.ExistingLink(i):first || wasChecked);
             }
             if(uninstall)
-                note.Text="请先在「总览 → 定时体检」关闭定时任务，检查并还原需要的隔离文件。卸载保留个人数据、隔离区、备份和历史记录。";
+                note.Text="请先在「设置 → 定时体检与保护 → 定时体检」停用任务，检查并还原需要的隔离文件。卸载保留个人数据、隔离区、备份和历史记录。";
             else if(package.Installed)
                 note.Text="更新沿用原位置并保留一份旧版。迁移或恢复前请先更新到本安装包版本，关闭轻检，迁移前还需关闭定时体检。快捷方式选项仅用于更新或修复。";
             else if(package.Residual)

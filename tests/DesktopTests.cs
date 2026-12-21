@@ -16,7 +16,13 @@ namespace QingJian
         static Desktop d;
         static void Check(bool success,string label) { if(!success) throw new InvalidOperationException(label); }
         static void Pump() { d.win.Dispatcher.Invoke(DispatcherPriority.ApplicationIdle,new Action(delegate {})); }
-        static void Click(string name) { var b=d.Get<Button>(name); Check(b.IsEnabled,name); b.RaiseEvent(new RoutedEventArgs(Button.ClickEvent,b)); Pump(); }
+        static void Click(string name) { var b=d.Get<Button>(name); Check(b.IsEnabled && b.IsVisible,name); b.RaiseEvent(new RoutedEventArgs(Button.ClickEvent,b)); Pump(); }
+        static void Group(string name)
+        {
+            var b=d.Get<WrapPanel>("ToolGroups").Children.OfType<Button>().Single(x=>Object.Equals(x.Content,name));
+            Check(b.IsVisible,name);b.RaiseEvent(new RoutedEventArgs(Button.ClickEvent,b));Pump();
+        }
+        static void ToggleTheme(){Click("ModeSwitch");Click("ThemeBtn");Click("ModeSwitch");}
         static MemoryStream Render(FrameworkElement root, int pixels)
         {
             int w=pixels>0?pixels:(int)Math.Ceiling(root.ActualWidth);
@@ -169,19 +175,22 @@ namespace QingJian
                 finally{sheet.DialogResult=false;}
             };
             timer.Start();Click("About");Check(opened,"release settings");
-            opened=false;timer.Start();Click("QuickUpdate");Check(opened,"update shortcut");
+            Click("ModeSwitch");opened=false;timer.Start();Click("QuickUpdate");Check(opened,"update shortcut");Click("ModeSwitch");
             bool reviewed=false;
             var health=new DispatcherTimer{Interval=TimeSpan.FromMilliseconds(100)};
             health.Tick+=delegate{
                 var sheet=Application.Current.Windows.OfType<Window>().FirstOrDefault(w=>w!=d.win && w.IsVisible);
                 if(sheet==null)return;
-                health.Stop();reviewed=sheet.Title.Contains("本机体检结果");sheet.DialogResult=false;
+                health.Stop();reviewed=sheet.Title.Contains("体检结果");
+                var next=All<Button>(sheet).Single(b=>Object.Equals(b.Content,"查看清理结果"));
+                next.RaiseEvent(new RoutedEventArgs(Button.ClickEvent,next));
             };
             health.Start();Click("Health");
             var until=DateTime.UtcNow.AddSeconds(90);
             while(!reviewed && DateTime.UtcNow<until){Pump();Thread.Sleep(15);}
             health.Stop();Check(reviewed && d.Get<Grid>("Results").IsVisible && SafeStore.Read("health.log").Contains("手动体检"),"health dashboard");
-            Click("OverviewBack");
+            Check(d.Get<FrameworkElement>("ResultOverview").IsVisible,"summary after check");
+            Click("ResultDone");
         }
         static void Icon()
         {
@@ -357,12 +366,12 @@ namespace QingJian
                 d.win.Show(); Pump();
                 Capture("overview"); Icon();OverviewUi();
                 Check(d.Get<ScrollViewer>("Overview").IsVisible,"overview missing");
-                Click("ThemeBtn");Capture("night");
-                CancelDialog("About","about-dark");CancelDialog("Protections","protected-dark");
+                ToggleTheme();Capture("night");
+                CancelDialog("About","about-dark");Click("ModeSwitch");Group("清理");CancelDialog("Protections","protected-dark");
                 Click("CleanHome");Capture("clean-dark");Click("OverviewBack");
-                Click("ThemeBtn");
-                CancelDialog("About","about");CancelDialog("LastHealth","health-log");CancelDialog("Repair","repair");
-                CancelDialog("History","history");CancelDialog("HelpFile","guide");
+                Click("ModeSwitch");Click("ThemeBtn");
+                CancelDialog("About","about");CancelDialog("LastHealth","health-log");Group("系统");CancelDialog("Repair","repair");
+                Group("清理");CancelDialog("History","history");Group("更新");CancelDialog("HelpFile","guide");Click("ModeSwitch");
                 Click("CleanHome");Capture("home");
                 Console.WriteLine("Start enabled: "+d.Get<Button>("Start").IsEnabled);
                 Check(d.Get<Button>("Start").IsEnabled,"No default categories");
@@ -371,11 +380,11 @@ namespace QingJian
                 CancelDialog("Recovery","recovery");CancelDialog("Prefs","settings");
                 CancelDialog("Tools","tools");CancelDialog("Rules","rules");CancelDialog("Folder","folder");
                 DriverUi();
-                Click("OverviewBack");Click("ThemeBtn");Click("CleanHome");
+                Click("OverviewBack");ToggleTheme();Click("CleanHome");
                 AutoReview();
                 RegistryUsage();
                 RegistryProtection();
-                Click("OverviewBack");Click("ThemeBtn");Click("CleanHome");
+                Click("OverviewBack");ToggleTheme();Click("CleanHome");
                 var test=new ScanContext(new Options(),CancellationToken.None);
                 var now=DateTime.Now.AddDays(-29);
                 test.Visit("a");test.Visited=5938;

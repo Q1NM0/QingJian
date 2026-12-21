@@ -195,6 +195,7 @@ namespace QingJian
             if (stopped > 0) ctx.Operations.Add("已停止，另有 " + stopped + " 项未处理。");
             processing = 0;
             Present();
+            ShowResultOverview(stopped>0 || result.Failed.Count>0);
             var ui = new Sheet(this, stopped > 0 ? "已停止处理" : "处理结果", 560);
             int recycled = result.Done.Count(f => f.Category == Category.Junk);
             ui.Note(String.Format((isolate?"移入隔离区":"移入回收站")+" {0:N0} 个文件    ·    备份并删除 {1:N0} 个注册表项", recycled, result.Done.Count - recycled), true);

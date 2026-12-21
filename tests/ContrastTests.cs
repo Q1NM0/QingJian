@@ -179,7 +179,8 @@ namespace QingJian
                 SafeStore.Write("appearance.txt","dark");
                 d=new Desktop();d.win.Opacity=0;d.win.ShowActivated=false;d.win.ShowInTaskbar=false;
                 d.win.WindowStartupLocation=WindowStartupLocation.Manual;d.win.Left=d.win.Top=-18000;
-                d.win.Show();Pump();Display("dark");More("dark");Click("ThemeBtn");Display("light");More("light");
+                d.win.Show();Pump();Click("ModeSwitch");Display("dark");More("dark");
+                Click("ModeSwitch");Click("ThemeBtn");Display("light");More("light");
                 d.win.Close();Console.WriteLine("Readability checks passed: "+count);return 0;
             }
             catch(Exception ex){Console.WriteLine(ex);return 1;}

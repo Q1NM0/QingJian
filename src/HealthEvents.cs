@@ -6,7 +6,7 @@ using System.Linq;
 
 namespace QingJian
 {
-    // The saved score has a count, not event IDs. Look up a matching window only on demand.
+    // Stored counts do not identify individual records. Read the matching window only on demand.
     internal static class HealthEvents
     {
         internal sealed class Entry

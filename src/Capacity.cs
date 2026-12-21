@@ -105,9 +105,17 @@ namespace QingJian
         }
         void FillDisks()
         {
-            var disks=Get<StackPanel>("DiskBars");disks.Children.Clear();
             var list=Capacity.Sample(monitoring);
-            Txt("TrendLabel").Text="";
+            var low=list.GroupBy(x=>x.Root).Select(g=>g.Last())
+                .Where(x=>100.0*x.Free/x.Total<display.Low).OrderBy(x=>x.Free/(double)x.Total).ToList();
+            Show("DiskNotice",display.Alerts && low.Count>0);
+            if(low.Count>0)Btn("DiskNotice").Content=low[0].Root[0]+" 盘仅剩 "+Format.Size(low[0].Free);
+        }
+        void DiskPage()
+        {
+            var ui=new Sheet(this,"磁盘空间",570);
+            var disks=new StackPanel();
+            var list=Capacity.Sample(false);
             foreach(var drive in list.GroupBy(x=>x.Root).OrderByDescending(x=>x.Key==systemRoot).ThenBy(x=>x.Key))
             {
                 var cur=drive.Last();
@@ -126,9 +134,15 @@ namespace QingJian
                 labels.Children.Add(new TextBlock{Text="已用 "+Format.Size(cur.Total-cur.Free)+"    /    "+Format.Size(cur.Total),Foreground=Paint("#526974"),
                     FontSize=12,Margin=new Thickness(0,3,0,0),TextTrimming=TextTrimming.CharacterEllipsis});
                 panel.Children.Add(labels);disks.Children.Add(panel);
-                if(cur.Root==systemRoot)Txt("TrendLabel").Text="系统盘  "+Capacity.Step(drive);
             }
             if(disks.Children.Count==0)disks.Children.Add(new TextBlock{Text="未取得固定盘容量"});
+            ui.Add(disks);
+            ui.Note("圆环显示已用比例。选择「占用排行」可逐层查看文件夹。");
+            Action more=null;
+            ui.Button("磁盘地图","Link",delegate{more=MapPage;ui.Dialog.DialogResult=true;});
+            ui.Button("空间趋势","Btn",delegate{more=TrendPage;ui.Dialog.DialogResult=true;});
+            ui.Button("占用排行","Btn",delegate{more=SpacePage;ui.Dialog.DialogResult=true;});
+            ui.Cancel();if(ui.Show() && more!=null)more();
         }
         void TrendPage()
         {

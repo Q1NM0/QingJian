@@ -189,7 +189,7 @@ namespace QingJian
         sealed class Issues
         {
             internal bool Available;
-            internal int Count,Critical;
+            internal int Count,Critical,PowerEvents;
             internal readonly Dictionary<string,int> Groups=new Dictionary<string,int>();
             internal string Amount
             {
@@ -214,7 +214,12 @@ namespace QingJian
                         {
                             if(record==null)break;
                             result.Count++;
-                            if(record.Level==1)result.Critical++;
+                            if(record.Level==1)
+                            {
+                                result.Critical++;
+                                if(record.Id==41 && String.Equals(record.ProviderName,"Microsoft-Windows-Kernel-Power",StringComparison.OrdinalIgnoreCase))
+                                    result.PowerEvents++;
+                            }
                             string name=Text(record.ProviderName)+"  ·  ID "+record.Id;
                             int n;
                             result.Groups.TryGetValue(name,out n);

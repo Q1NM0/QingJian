@@ -25,7 +25,7 @@ namespace QingJian
         }
         readonly List<ToolEntry> catalog=new List<ToolEntry>();
         readonly string[] groups={"清理","文件","应用","硬件","系统","更新"};
-        static readonly string[] usual={"CleanHome","Slim","DriveUpdates","MapView","Apps","Snapshots"};
+        static readonly string[] usual={"CleanHome","Disks","DriveUpdates","Snapshots"};
         readonly List<string> shelf=new List<string>();
         internal int toolGroup;
         void RegisterTool(string id,string title,string detail,string group,string icon,Action run,string keys="")
@@ -46,6 +46,8 @@ namespace QingJian
             RegisterTool("SystemClean","Windows 清理","打开系统清理工具","清理","grid",Toolbox,"回收站");
             RegisterTool("Protections","保护名单","管理保留和忽略的项目","清理","shield",ProtectionPage);
             RegisterTool("History","清理记录","查看历史操作","清理","clock",HistoryPage);
+            RegisterTool("Disks","磁盘空间","各盘可用空间、趋势和占用排行","文件","drive",DiskPage,"空间趋势 容量");
+            RegisterTool("DiskTrend","空间趋势","查看可用空间的历史变化","文件","chart",TrendPage,"剩余空间");
             RegisterTool("MapView","磁盘地图","按面积查看文件夹大小","文件","map",MapPage,"磁盘空间分析 占用");
             RegisterTool("Downloads","下载整理","查看安装包、压缩包和重复项","文件","down",DownloadsPage);
             RegisterTool("Dup","重复文件","核对后保留需要的副本","文件","copy",DuplicatePage);
@@ -65,7 +67,7 @@ namespace QingJian
             RegisterTool("BatteryTool","电池健康","查看容量和损耗","硬件","power",BatteryPage);
             RegisterTool("DriveBackup","驱动备份","备份和恢复第三方驱动","硬件","copy",DriverTools);
             RegisterTool("Performance","实时性能","观察设备负载","硬件","chart",PerformancePage);
-            RegisterTool("Snapshots","快照与恢复","撤销清理，查看备份","系统","restore",RecoveryCenter,"还原 注册表");
+            RegisterTool("Snapshots","备份与恢复","撤销清理，查看备份","系统","restore",RecoveryCenter,"还原 注册表 快照与恢复");
             RegisterTool("Report31","诊断报告","导出不含个人路径的摘要","系统","report",DiagnosticPage,"分享 隐私 体检 评分");
             RegisterTool("MaintenanceHubBtn","电脑维护","网络、电池和系统还原点","系统","screen",MaintenanceHub);
             RegisterTool("Schedule","定时体检","设置或关闭自动体检","系统","clock",Schedules);
@@ -127,6 +129,9 @@ namespace QingJian
         }
         void PaintTile(ToolEntry t)
         {
+            t.Button.Height=92;t.Button.Margin=new Thickness(7,0,7,13);
+            t.Button.Padding=new Thickness(16,0,16,0);
+            t.Button.Style=(Style)win.FindResource("ShelfButton");
             var content=new DockPanel{VerticalAlignment=VerticalAlignment.Center};
             var ink=AccentColor(false);
             var icon=new System.Windows.Shapes.Path{Data=Geometry.Parse(Symbol((string)t.Button.Tag)),Stroke=new SolidColorBrush(ink),StrokeThickness=1.8,
@@ -137,6 +142,19 @@ namespace QingJian
             labels.Children.Add(new TextBlock{Text=t.Title,FontSize=15,FontWeight=FontWeights.DemiBold,Foreground=Paint("#152F3B")});
             labels.Children.Add(new TextBlock{Text=t.Detail,FontSize=12,Margin=new Thickness(0,5,0,0),TextTrimming=TextTrimming.CharacterEllipsis,Foreground=Paint("#586D79")});
             content.Children.Add(labels);t.Button.Content=content;
+        }
+        void PaintQuick(ToolEntry t)
+        {
+            t.Button.Style=(Style)win.FindResource("Quiet");t.Button.Height=80;
+            t.Button.Margin=new Thickness(3,0,3,0);t.Button.Padding=new Thickness(4);
+            var body=new StackPanel{HorizontalAlignment=HorizontalAlignment.Center};
+            body.Children.Add(new System.Windows.Shapes.Path{Data=Geometry.Parse(Symbol((string)t.Button.Tag)),
+                Stroke=(Brush)win.FindResource("FocusAccent"),StrokeThickness=1.8,StrokeLineJoin=PenLineJoin.Round,
+                StrokeStartLineCap=PenLineCap.Round,StrokeEndLineCap=PenLineCap.Round,
+                Width=25,Height=25,HorizontalAlignment=HorizontalAlignment.Center});
+            body.Children.Add(new TextBlock{Text=t.Title,FontSize=15,TextAlignment=TextAlignment.Center,
+                Foreground=Paint("#152F3B"),Margin=new Thickness(0,7,0,0)});
+            t.Button.Content=body;
         }
         void RenderShelf()
         {
@@ -152,13 +170,13 @@ namespace QingJian
                 button.Click+=delegate{toolGroup=pos;RenderShelf();};
                 bar.Children.Add(button);
             }
-            foreach(var t in display.Compact?shelf.Select(x=>catalog.First(y=>y.Id==x)):catalog.Where(y=>y.Group==groups[toolGroup]))
+            simple.Columns=Math.Min(shelf.Count,4);
+            simple.MaxWidth=180*simple.Columns;
+            foreach(var t in !toolsOpen?shelf.Select(x=>catalog.First(y=>y.Id==x)):catalog.Where(y=>y.Group==groups[toolGroup]))
             {
-                PaintTile(t);(display.Compact?simple:all).Children.Add(t.Button);
+                if(toolsOpen){PaintTile(t);all.Children.Add(t.Button);}
+                else{PaintQuick(t);simple.Children.Add(t.Button);}
             }
-            Btn("EditShelf").Visibility=display.Compact?Visibility.Visible:Visibility.Collapsed;
-            Btn("ModeSwitch").Content=display.Compact?"全部工具  ›":"‹  常用工具";
-            Txt("ToolTitle").Text=display.Compact?"常用工具":"全部工具";
         }
         void EditShelf()
         {

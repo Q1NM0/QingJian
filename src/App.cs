@@ -18,7 +18,7 @@ using Microsoft.Win32;
 [assembly: AssemblyTitle("轻检")]
 [assembly: AssemblyDescription("电脑维护助手")]
 [assembly: AssemblyProduct("轻检")]
-[assembly: AssemblyVersion("3.1.8.0")]
+[assembly: AssemblyVersion("3.2.0.0")]
 [assembly: System.Runtime.InteropServices.ComVisible(false)]
 
 namespace QingJian
@@ -135,6 +135,7 @@ namespace QingJian
             ActionOf("Storage", Toolbox); ActionOf("Tools", Toolbox);
             InitDrivers();
             InitOverview();
+            InitResultOverview();
             ActionOf("Folder", Folder);
             ActionOf("Stop", delegate {
                 if (cancel != null) cancel.Cancel();
@@ -203,6 +204,9 @@ namespace QingJian
         void ReleaseScanView()
         {
             if(busy || ctx==null)return;
+            resultProcessingIncomplete=false;
+            resultGroup=null;
+            Get<ItemsControl>("ResultGroups").ItemsSource=null;
             foreach(var row in ctx.Results)row.PropertyChanged-=Changed;
             ctx=null;
             Rows.ItemsSource=null;
@@ -323,6 +327,7 @@ namespace QingJian
             Tick();
             timer.Start();
             string summary=null;
+            var report=health?new CheckSummary():null;
             try
             {
                 await Task.Run((Action)ctx.Run);
@@ -330,8 +335,8 @@ namespace QingJian
                 ctx.Paused=false;
                 if(health && !ctx.Cancelled)
                 {
-                    summary=await Task.Run(()=>HealthResult(ctx));
-                    try {StoreHealth(summary,"手动体检");}catch(Exception ex){summary+="\n未能保存记录。"+ex.Message;}
+                    summary=await Task.Run(()=>HealthResult(ctx,report));
+                    try {StoreHealth(summary,"手动体检");}catch(Exception){report.HistoryNotSaved=true;}
                 }
                 if(estimateKey!=null && !ctx.Cancelled && !ctx.Incomplete)
                 {
@@ -343,7 +348,8 @@ namespace QingJian
             finally { checkingFiles=false;pause.Click-=toggle; Show("PauseScan",false); Show("ScanRate",false); Idle(); }
             if(closeAfterCheck){closeAfterCheck=false;win.Close();return;}
             Present();
-            if(summary!=null)HealthOverview(summary);
+            ShowResultOverview();
+            if(summary!=null)HealthOverview(report);
         }
 
         internal void Present()
@@ -361,6 +367,9 @@ namespace QingJian
             }
             Show("Home", false); Show("Results", true);
             bool personal = ctx.Options.Folder != null || (ctx.Options.MultiDrive && !ctx.Options.Junk && !ctx.Options.EmptyKey && !ctx.Options.Leftover);
+            Show("ReturnSummary",!personal);
+            Show("ResultOverview",false);
+            Show("ResultDetails",true);
             Show("DiskFilter",ctx.Options.MultiDrive);
             Show("SelectVisible", !personal);
             Show("IgnoreChosen",!personal);Show("Remove", !personal); Show("None", !personal); Show("Suggested", !personal);
@@ -373,8 +382,8 @@ namespace QingJian
             int count = ctx.Results.Count;
             if (personal && ctx.Visited == 0 && ctx.Skipped > 0) heading = "未能检查所选目录";
             int protectedKeys=ctx.Results.Count(f=>f.ProtectedKey);
-            Txt("Summary").Text = heading + (count == 0 ? (ctx.Skipped > 0 ? "，请查看检查记录" : "，当前没有待核对项") :
-                (count>protectedKeys?"，"+(count-protectedKeys).ToString("N0")+" 项待核对":"")+
+            resultHeading = heading + (count == 0 ? (ctx.Skipped > 0 ? "，请查看检查记录" : "，当前没有待核对项") :
+                (count>protectedKeys?"，共 "+count.ToString("N0")+" 项":"")+
                 (protectedKeys>0?"，"+protectedKeys.ToString("N0")+" 项已保护":""));
             Txt("SummaryLine").Text = String.Format("检查 {0:N0} 处    ·    文件合计 {1}    ·    跳过 {2:N0} 处", ctx.Visited, Format.Size(ctx.Results.Sum(f => f.Bytes ?? 0)), ctx.Skipped);
             if (ctx.Options.MultiDrive)
@@ -400,9 +409,11 @@ namespace QingJian
         {
             if (ctx == null) return;
             string q = Search.Text.Trim();
+            Txt("Summary").Text=tab==GroupTab?resultGroup.Title+"    ·    "+resultGroup.Count.ToString("N0")+" 项":resultHeading;
             Btn("DiskFilter").Content = location == null ? "全部位置  ▾" : location.Substring(0,1) + " 盘  ▾";
             shown = ctx.Results.Where(f =>
-                (tab == 0 || tab == Picked && f.Selected || tab < Picked && tab == 1 + (int)f.Category) &&
+                (tab == GroupTab ? ResultPartFor(f)==resultGroup.Part :
+                    tab == 0 || tab == Picked && f.Selected || tab < Picked && tab == 1 + (int)f.Category) &&
                 (location == null || f.Path.StartsWith(location,StringComparison.OrdinalIgnoreCase)) &&
                 (q == "" || Has(f.Title, q) || Has(f.Path, q) || Has(f.Reason, q) || Has(f.Type, q) ||
                     Has(f.Badge,q) || Has(f.ReviewNote??"",q) || Has(f.OriginLevel??"",q) || Has(f.OriginDetail??"",q))).ToList();
@@ -489,7 +500,7 @@ namespace QingJian
                 ctx.Results.Count==0 ? "本次没有可勾选的项目。" :
                 "暂无推荐项。"+(inUse>0?inUse.ToString("N0")+" 个文件占用中。":"")+
                     (protectedKeys>0?preserved:recent>0?hold:registry>0?registry.ToString("N0")+" 个注册表项未满足推荐条件。点击「详情」查看依据。":"点击「详情」查看核实依据。");
-            if (!hidden && ctx.Options.MultiDrive && tab == 4)
+            if (!hidden && ctx.Options.MultiDrive && (tab == 4 || (tab==GroupTab && resultGroup.Part==ResultPart.Personal)))
                 Txt("TableNote").Text = "文件分析仅供查看。点击「详情」定位文件或核对重复文件的参照路径。";
             if (ctx.Options.Folder != null || (ctx.Options.MultiDrive && !ctx.Options.Junk && !ctx.Options.EmptyKey && !ctx.Options.Leftover))
             {

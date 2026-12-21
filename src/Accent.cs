@@ -36,6 +36,10 @@ namespace QingJian
             foreach(var s in new[]{"007865","008364","006651","006E5D","008268","15575D"})
                 win.Resources["QJ"+s]=new SolidColorBrush(ink);
             var bg=night?Color.FromRgb(24,39,49):Colors.White;
+            Color focus=night?(accentHex==accents[0]?Color.FromRgb(98,227,195):ink):solid;
+            win.Resources["FocusAccent"]=new SolidColorBrush(focus);
+            win.Resources["FocusButtonText"]=new SolidColorBrush(night?Color.FromRgb(7,32,35):Colors.White);
+            win.Resources["FocusGlow"]=Color.FromArgb(night?(byte)21:(byte)17,focus.R,focus.G,focus.B);
             win.Resources["gradientE9F8F4"]=Blend(bg,solid,night?.14:.06);
             win.Resources["gradientCFEEE8"]=Blend(bg,solid,night?.35:.16);
             win.Resources["QJCAE9DF"]=new SolidColorBrush(Blend(bg,ink,.20));
