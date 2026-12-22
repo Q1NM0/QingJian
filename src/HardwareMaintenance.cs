@@ -68,6 +68,7 @@ namespace QingJian
                     result.Add(new MachineItem("设备信息","磁盘 "+row.Value("Index"),
                         Join(row.Value("Model"),Size(row.Number("Size")),"设备状态 "+Text(row.Value("Status")))));
                 result.Insert(0,new MachineItem("健康状态","详细指标未取得","系统未提供可读的物理磁盘健康数据，不能据此判断硬盘正常。"));
+                AddEndurance(result,token);
                 return result;
             }
             var warning=HealthAlerts.Summarize(disks);
@@ -83,8 +84,10 @@ namespace QingJian
                 if(matches.Count==1 && disks.Count(d=>d.Value("DeviceId")==id)==1)
                     foreach(var pair in matches[0])if(!disk.ContainsKey(pair.Key))disk[pair.Key]=pair.Value;
                 result.Add(new MachineItem("硬盘详情","磁盘 "+Text(id),Join(RowName(disk,"FriendlyName","Model"),DiskType(disk.Number("MediaType")),
-                    Size(disk.Number("Size")),DiskState(disk.Number("HealthStatus")))+"\n"+Reliability(disk)));
+                    Size(disk.Number("Size")),DiskState(disk.Number("HealthStatus")))+"\n"+Reliability(disk)+
+                    (disk.Number("MediaType")==4?"\n"+NvmeHealth.Estimate(disk.Number("Wear")):"")));
             }
+            AddEndurance(result,token);
             return result;
         }
 
@@ -164,6 +167,7 @@ namespace QingJian
         {
             var list=new List<MachineItem>();
             var codes=new List<string>();
+            var evidence=new List<FailureRecord>();
             foreach(string log in new[]{"System","Application"})
             {
                 string ids=log=="System"?"EventID=41 or EventID=6008 or EventID=1001 or EventID=18 or EventID=19 or EventID=17":"EventID=1000 or EventID=1002";
@@ -184,7 +188,21 @@ namespace QingJian
                                 visited++;
                                 string label=EventKind(ev.ProviderName,ev.Id);
                                 if(label=="")continue;
-                                string code=(ev.Id==1001 || ev.Id==41)?StopCode(ev.ToXml(),ev.Id):"";
+                                string xml=(ev.Id==1001 || ev.Id==41)?ev.ToXml():"";
+                                string code=xml==""?"":StopCode(xml,ev.Id);
+                                if(ev.TimeCreated.HasValue)
+                                {
+                                    var r=FailureRecord.From(ev.ProviderName,ev.Id,ev.TimeCreated.Value.ToUniversalTime(),xml);
+                                    if(r!=null)
+                                    {
+                                        if(ev.Id==6008)
+                                        {
+                                            var binary=ev.Properties.Select(p=>p.Value as byte[]).FirstOrDefault(b=>b!=null);
+                                            r.ShutdownUtc=FailureReview.Shutdown(binary,r.Utc);
+                                        }
+                                        evidence.Add(r);
+                                    }
+                                }
                                 if(code!="")codes.Add(code);
                                 int count;
                                 counts.TryGetValue(label,out count);counts[label]=count+1;
@@ -201,6 +219,7 @@ namespace QingJian
             list.Insert(0,new MachineItem("近 30 天","停止代码",codes.Count==0?"没有提取到停止代码。异常关机也可能由断电或卡死引起。":
                 String.Join("、",codes.GroupBy(x=>x).OrderByDescending(g=>g.Count()).Take(5).Select(g=>g.Key+" × "+g.Count()))+
                 "\n请按发生时间在可靠性历史中对照近期驱动或应用变更。"));
+            FailureReview.Extra(evidence,list,token);
             return list;
         }
 

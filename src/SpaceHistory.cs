@@ -210,7 +210,7 @@ namespace QingJian
                         if(item is DirectoryInfo){pending.Push(item.FullName);continue;}
                         string part=item.FullName.Substring(root.Length).TrimStart('\\').Split('\\')[0].ToLowerInvariant();
                         string category=part=="updates"?"更新缓存":part=="snapshots" || part=="driverhistory" || part=="backups"?"快照与备份":
-                            part=="digest-v3.dat"?"扫描缓存":"设置与记录";
+                            part=="digest-v3.dat" || part==ScanMemo.FileName?"扫描缓存":"设置与记录";
                         add(category,((FileInfo)item).Length);
                     }
                 }
@@ -256,6 +256,7 @@ namespace QingJian
             }
             if(errors!=0)ui.Note("部分文件未计入，跳过 "+errors+" 处或已达统计上限。");
             ui.Note("不含其他版本目录、外部备份或导出的驱动。隔离区按原文件大小统计。");
+            ui.Row("轻检缓存管理","清除扫描索引或设置过期更新文件的自动整理。",ManageIndexes);
             ui.Row("更新管理与回滚","核对并清理可验证的旧版备份或更新缓存。",UpdateToolsPage);
             ui.Row("文件隔离区","还原文件或确认清理。",VaultPage);
             ui.Cancel();ui.Show();

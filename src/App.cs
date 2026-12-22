@@ -18,7 +18,7 @@ using Microsoft.Win32;
 [assembly: AssemblyTitle("轻检")]
 [assembly: AssemblyDescription("电脑维护助手")]
 [assembly: AssemblyProduct("轻检")]
-[assembly: AssemblyVersion("3.3.0.0")]
+[assembly: AssemblyVersion("3.4.0.0")]
 [assembly: System.Runtime.InteropServices.ComVisible(false)]
 
 namespace QingJian
@@ -36,6 +36,8 @@ namespace QingJian
             try
             {
                 bool scheduled=args.Length==1 && args[0]=="--scheduled-health";
+                SafeLaunch.Enabled=(args.Length==1 && args[0]=="--safe-mode") ||
+                    (args.Length==0 && (System.Windows.Input.Keyboard.Modifiers & System.Windows.Input.ModifierKeys.Shift)!=0);
                 try{DataLocation.Initialize();}
                 catch(IOException error)
                 {
@@ -95,7 +97,7 @@ namespace QingJian
 
         internal Desktop()
         {
-            night=SafeStore.Read("appearance.txt").Trim()=="dark";
+            night=PreferredNight();
             using (Stream stream = Assembly.GetExecutingAssembly().GetManifestResourceStream("Main.xaml"))
                 win = LoadWindow(stream);
             SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext(win.Dispatcher));
@@ -127,7 +129,6 @@ namespace QingJian
             ActionOf("FullStart", delegate { RunScan(null,true); });
             ActionOf("ChooseDrives", ChooseDrives);
             ActionOf("DiskFilter", ChooseLocation);
-            UpdateDrives();
             foreach (string id in new[] { "Junk", "Empty", "Left" })
                 Box(id).Click += delegate { ReadScope(); };
             ActionOf("Prefs", Preferences); ActionOf("Rules", Rules);
@@ -137,6 +138,7 @@ namespace QingJian
             InitOverview();
             InitResultOverview();
             InitPageMotion();
+            InitShell();
             ActionOf("Folder", Folder);
             ActionOf("Stop", delegate {
                 if (cancel != null) cancel.Cancel();
@@ -337,6 +339,7 @@ namespace QingJian
                 if(health && !ctx.Cancelled)
                 {
                     summary=await Task.Run(()=>HealthResult(ctx,report));
+                    if(report.Report.Complete && !SafeLaunch.Enabled)await Task.Run(()=>Housekeeping.AfterCheck(ctx));
                     try {StoreHealth(summary,"手动体检");}catch(Exception){report.HistoryNotSaved=true;}
                 }
                 if(estimateKey!=null && !ctx.Cancelled && !ctx.Incomplete)

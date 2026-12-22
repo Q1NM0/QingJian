@@ -22,8 +22,9 @@ namespace QingJian
 
         void DiagnosticsPage()
         {
-            MachinePage("启动速度与运行诊断","读取最近 5 次有效开机记录。下方汇总近 24 小时的关键和错误事件，每个日志最多取最近 200 条、列出最常见的 6 组。单条事件不代表设备故障。",
-                MachineHealth.Diagnostics,false,"可靠性历史",delegate {Open(Path.Combine(Environment.SystemDirectory,"perfmon.exe"),"/rel");});
+            MachinePage("启动速度与运行诊断","查看最近 5 次启动和近 30 天 Windows 标记的慢启动项。按单次额外耗时排序，各项可能重叠，不能相加。下方列出近 24 小时的异常事件。",
+                MachineHealth.Diagnostics,false,"可靠性历史",delegate {Open(Path.Combine(Environment.SystemDirectory,"perfmon.exe"),"/rel");},
+                "管理启动应用",delegate{Open("ms-settings:startupapps");});
         }
 
         void StartupPage()

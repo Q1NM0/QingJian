@@ -183,7 +183,12 @@ namespace QingJian
             }
             catch(OperationCanceledException){throw;}
             catch(Exception){}
-            if(!list.Any(x=>x.Group==label))list.Add(new MachineItem(label,"开机耗时未取得","当前设备未提供可读的启动性能记录。"));
+            if(!list.Any(x=>x.Group==label))
+            {
+                list.Add(new MachineItem(label,"完整开机耗时未取得","Windows 未提供可读的启动性能记录。若能读取系统日志，仅显示部分阶段耗时。"));
+                BootMilestones(list,token);
+            }
+            list.AddRange(BootDelays(token));
         }
         internal const int RecentLimit=200;
         sealed class Issues

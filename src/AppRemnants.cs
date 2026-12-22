@@ -70,10 +70,12 @@ namespace QingJian
     {
         internal string PathName;
         internal bool DirectoryEntry;
+        internal bool ReadOnly;
         internal string Match;
         public override string ToString(){return Match+"    ·    "+PathName;}
         internal void Recheck()
         {
+            if(ReadOnly)throw new IOException("关联线索仅供核对。");
             UpgradeBackup.RequireLocal(PathName,DirectoryEntry);
             if(SafeStore.IsProtected(PathName))throw new IOException("已在保护范围中。");
         }
@@ -112,7 +114,10 @@ namespace QingJian
         internal static RemnantReport Load(DesktopApp app,CancellationToken token)
         {
             SafeStore.ReloadExclusions(true);
-            return Inspect(app,AppSnapshot.Load(token),Profiles(),Programs(),token);
+            var data=Profiles().ToArray();var programs=Programs().ToArray();
+            var report=Inspect(app,AppSnapshot.Load(token),data,programs,token);
+            new AppLinks(app,report,programs.Concat(data),token).Read();
+            return report;
         }
         internal static bool SearchName(string name)
         {
@@ -123,7 +128,9 @@ namespace QingJian
         {
             token.ThrowIfCancellationRequested();
             var result=new RemnantReport();
+            var names=AppLinks.Names(app).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
             var installed=current.Entries.Any(v=>String.Equals(v.Name,app.Name,StringComparison.OrdinalIgnoreCase) ||
+                names.Contains(v.Name,StringComparer.OrdinalIgnoreCase) ||
                 !String.IsNullOrEmpty(app.Key) && String.Equals(v.Key,app.Key,StringComparison.OrdinalIgnoreCase));
             result.Status=installed?"同名软件或原登记仍在，请避免将使用中的数据当作残留。":
                 current.Skipped!=0?"有应用登记无法读取，无法确认是否已卸载。":"未见同名桌面软件登记。仍可能属于其他应用。";
@@ -143,9 +150,6 @@ namespace QingJian
             };
             if(!String.IsNullOrEmpty(app.Key))check(app.Location,true,"原安装位置");
             if(!SearchName(app.Name))return result;
-            var names=new List<string>{app.Name};
-            if(SearchName(app.Publisher) && !String.Equals(app.Name,app.Publisher,StringComparison.OrdinalIgnoreCase))
-                names.Add(Path.Combine(app.Publisher,app.Name));
             var profiles=new HashSet<string>(data.Where(UpgradeBackup.LocalSyntax),StringComparer.OrdinalIgnoreCase);
             foreach(var root in profiles.Concat(programs).Where(UpgradeBackup.LocalSyntax).Distinct(StringComparer.OrdinalIgnoreCase))
             {
@@ -168,7 +172,7 @@ namespace QingJian
         {
             if(busy || driverWorking || reviewOnly)return;
             var ui=new Sheet(this,"卸载残留",730);
-            ui.Note("选择「软件管理」中跟踪过的应用，或输入以前卸载的软件名。只核对本机安装位置、同名目录和配置文件名，不读取内容，不会删除。");
+            ui.Note("选择跟踪过的应用或输入完整软件名。检查常用目录、注册表、服务、第三方计划任务与常见快捷方式。关联只作线索，不能证明已卸载。不会删除或停用任何项目。");
             var history=new ComboBox{Height=33,Margin=new Thickness(0,5,0,6)};
             ui.Add(history);
             var name=new TextBox{Height=32,Padding=new Thickness(7,4,7,0),MaxLength=160,ToolTip="输入完整软件名，例如 Example Editor"};
@@ -189,10 +193,11 @@ namespace QingJian
                 var row=history.SelectedItem as UninstallTrace;
                 var item=items.SelectedItem as AppRemnant;
                 forget.IsEnabled=!running && row!=null;
-                locate.IsEnabled=protect.IsEnabled=!running && item!=null;
+                locate.IsEnabled=protect.IsEnabled=!running && item!=null && !item.ReadOnly;
                 scan.IsEnabled=!running && (row!=null || RemnantReport.SearchName(name.Text.Trim()));
                 history.IsEnabled=name.IsEnabled=!running;
-                path.Text=item==null?"加入保护将排除此路径，目录会连同所有子项一起保护。":item.PathName;
+                path.Text=item==null?"加入保护将排除此路径，目录会连同所有子项一起保护。":
+                    item.ReadOnly?"只读关联    ·    "+item.Match+"\r\n"+item.PathName+"\r\n也可能供其他软件使用。":item.PathName;
             };
             Action reset=delegate{
                 items.ItemsSource=null;
@@ -241,7 +246,7 @@ namespace QingJian
                 try
                 {
                     item.Protect();
-                    items.ItemsSource=items.Items.Cast<AppRemnant>().Where(v=>!SafeStore.IsProtected(v.PathName)).ToArray();
+                    items.ItemsSource=items.Items.Cast<AppRemnant>().Where(v=>v.ReadOnly || !SafeStore.IsProtected(v.PathName)).ToArray();
                     status.Text="已加入保护名单。已有清理结果请重新扫描。";
                 }
                 catch(Exception e){status.Text=e.Message;}
@@ -252,7 +257,7 @@ namespace QingJian
                 var app=row==null?new DesktopApp{Name=name.Text.Trim()}:row.App;
                 if(row==null && !RemnantReport.SearchName(app.Name))return;
                 running=true;items.ItemsSource=null;refresh();
-                status.Text="正在核对登记与同名路径…";
+                status.Text="正在核对路径、登记与系统关联…";
                 try
                 {
                     var report=await Task.Run(()=>inspect(app,token),token);

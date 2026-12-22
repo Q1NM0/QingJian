@@ -168,7 +168,7 @@ namespace QingJian
         }
         void DiskHealthPage()
         {
-            MachinePage("硬盘健康","数据由 Windows 和磁盘控制器提供。部分设备没有温度、磨损或错误读数。出现警告时，请先备份重要文件。",
+            MachinePage("硬盘健康","SSD 剩余耐久度按设备磨损估算，无法预测故障日期。支持的 NVMe 设备另列主机累计写入量。设备未提供或权限受限时不估填。",
                 MachineHealth.DiskHealth,false,"存储设置",delegate{Open("ms-settings:storagesense");});
         }
         void BatteryPage()
@@ -178,7 +178,7 @@ namespace QingJian
         }
         void CrashPage()
         {
-            MachinePage("蓝屏与系统异常","近 30 天每个日志最多取 400 条候选事件，展示其中最新 25 条匹配记录。多条记录可能对应同一次故障。停止代码仅用于排查。",
+            MachinePage("蓝屏与系统异常","近 30 天每类最多读取 400 条记录，关联最近 5 组异常。核对异常前 15 分钟、记录后 5 分钟和此前一天的驱动配置。缺少关机时间时参考日志时间，不能单凭记录断定原因。",
                 MachineHealth.CrashHistory,false,"可靠性历史",delegate{Open(Path.Combine(Environment.SystemDirectory,"perfmon.exe"),"/rel");});
         }
         void RestorePointsPage()

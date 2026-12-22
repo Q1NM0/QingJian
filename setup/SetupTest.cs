@@ -93,6 +93,13 @@ namespace QingJianSetup {
             File.AppendAllText(p.App,"tamper");
             Denied(p.VerifyLaunch,"do not launch changed program");
             File.WriteAllBytes(p.App,app);
+            foreach(string component in new[]{p.Guide,p.Helper})
+            {
+                byte[] componentBytes=File.ReadAllBytes(component);
+                File.AppendAllText(component,"tamper");
+                Denied(p.VerifyLaunch,"do not launch after installation component changed");
+                File.WriteAllBytes(component,componentBytes);
+            }
             var receipt=File.ReadAllBytes(p.Record);
             File.AppendAllText(p.Record,"tamper");
             Denied(p.VerifyLaunch,"launch requires original receipt");
@@ -365,6 +372,7 @@ namespace QingJianSetup {
                 UpdateCases(0,3);
                 if(Package.Version>new Version(3,1,0,0))UpdateCases(1,3);
                 if(Package.Version>new Version(3,2,0,0))UpdateCases(2,3);
+                if(Package.Version>new Version(3,3,0,0))UpdateCases(3,3);
                 Console.WriteLine("Setup synthetic tests passed, {0} checks. No registry or shell changes.",checks);
                 return 0;
             }catch(Exception e){Console.WriteLine(e);return 1;}

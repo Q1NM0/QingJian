@@ -24,6 +24,7 @@ namespace QingJian
         }
         static void Shot(string name)
         {
+            System.Threading.Thread.Sleep(420);
             Pump();
             var root=(FrameworkElement)d.win.Content;
             var frame=new RenderTargetBitmap((int)root.ActualWidth,(int)root.ActualHeight,96,96,PixelFormats.Pbgra32);

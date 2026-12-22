@@ -90,6 +90,7 @@ namespace QingJian
             ActionOf("RepeatScan",delegate{RunScan(ctx.Options.Folder,ctx.Options.MultiDrive,false,ctx.Options.SystemOnly);});
             ActionOf("RetryOccupied",RetryBusyFiles);
             ActionOf("CleanupAdvice",ShowCleanupAdvice);
+            ActionOf("PreviewCleanup",PreviewCleanup);
             ActionOf("ReturnSummary",ShowResultOverview);
             ActionOf("ResultDone",delegate{Overview(true);});
             ActionOf("AllDetails",ViewResultDetails);
@@ -230,6 +231,7 @@ namespace QingJian
             Show("ReviewCleanup",selected>0);
             Show("RetryOccupied",items.Any(x=>x.Part==ResultPart.Occupied));
             Show("CleanupAdvice",items.Any(x=>x.Part!=ResultPart.Personal));
+            Show("PreviewCleanup",items.Any(x=>x.Part!=ResultPart.Personal));
         }
     }
 }

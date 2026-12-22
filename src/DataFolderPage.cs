@@ -115,7 +115,7 @@ namespace QingJian
                     active.Text=target.Text=SafeStore.Data;
                     reuse.IsChecked=false;
                     apply.Content="迁移并切换";
-                    night=SafeStore.Read("appearance.txt").Trim()=="dark";
+                    night=PreferredNight();
                     display=DisplaySettings.Load();activeMode=RuntimeMode();accentHex=ReadAccent();
                     if(ManualMode || !StartupUpdateEnabled)StopStartupCheck();
                     LoadShelf();ApplyPalette();LayoutTools();FitDisplay();RenderScore();FillDisks();

@@ -13,7 +13,7 @@ namespace QingJian
     {
         internal sealed class ToolEntry
         {
-            internal string Id,Title,Detail,Group,Keys;
+            internal string Id,Title,Detail,Group,Keys,Icon;
             internal Button Button;
             internal Action Run;
             public override string ToString(){return Group+"     /     "+Title;}
@@ -30,12 +30,18 @@ namespace QingJian
         internal int toolGroup;
         void RegisterTool(string id,string title,string detail,string group,string icon,Action run,string keys="")
         {
+            catalog.Add(new ToolEntry{Id=id,Title=title,Detail=detail,Group=group,Run=run,Keys=keys,Icon=icon});
+        }
+        void EnsureTile(ToolEntry entry)
+        {
+            if(entry.Button!=null)return;
+            string id=entry.Id,title=entry.Title,detail=entry.Detail,icon=entry.Icon;
             var button=new Button{Name=id,Height=92,Margin=new Thickness(7,0,7,13),Padding=new Thickness(16,0,16,0),
                 Style=(Style)win.FindResource("ShelfButton"),ToolTip=detail,Tag=icon};
             System.Windows.Automation.AutomationProperties.SetName(button,title);
             win.RegisterName(id,button);
-            var entry=new ToolEntry{Id=id,Title=title,Detail=detail,Group=group,Run=run,Keys=keys,Button=button};
-            catalog.Add(entry);
+            entry.Button=button;
+            AllowMove(button,id);
             button.Click+=delegate{OpenEntry(entry);};
         }
         void BuildShelf()
@@ -62,9 +68,10 @@ namespace QingJian
             RegisterTool("SoftUpdate","软件更新","查询可升级的应用","应用","refresh",SoftwareUpdatesPage,"WinGet");
             RegisterTool("Startup","开机启动项","查看和管理自启动应用","应用","power",StartupPage);
             RegisterTool("OwnUsage","轻检自身占用","核对程序、缓存和备份","应用","box",UsagePage);
+            RegisterTool("OwnCaches","轻检缓存管理","扫描索引与过期备份","应用","clock",ManageIndexes,"自动整理");
             RegisterTool("DriveUpdates","驱动更新","查看设备和可用驱动","硬件","chip",delegate{OpenDriverPage(false);},"显卡");
             RegisterTool("Hardware","硬件信息","查看整机配置","硬件","screen",HardwarePage,"CPU GPU 内存 显卡");
-            RegisterTool("DriveHealth","硬盘健康","查看硬盘状态和警告","硬件","drive",DiskHealthPage,"SMART");
+            RegisterTool("DriveHealth","硬盘健康","查看硬盘状态和警告","硬件","drive",DiskHealthPage,"SMART 写入量 SSD 寿命");
             RegisterTool("BatteryTool","电池健康","查看容量和损耗","硬件","power",BatteryPage);
             RegisterTool("DriveBackup","驱动备份","备份和恢复第三方驱动","硬件","copy",DriverTools);
             RegisterTool("Performance","实时性能","观察设备负载","硬件","chart",PerformancePage);
@@ -73,8 +80,8 @@ namespace QingJian
             RegisterTool("MaintenanceHubBtn","电脑维护","网络、电池和系统还原点","系统","screen",MaintenanceHub);
             RegisterTool("SelfCheck","轻检自检","核对程序与偏好设置","系统","shield",SelfCheckPage,"修复 配置损坏");
             RegisterTool("Schedule","定时体检","设置或关闭自动体检","系统","clock",Schedules);
-            RegisterTool("Diagnostics","系统诊断","查看系统异常与事件","系统","chart",DiagnosticsPage,"错误");
-            RegisterTool("Crashes31","蓝屏分析","查看近期崩溃记录","系统","screen",CrashPage);
+            RegisterTool("Diagnostics","系统诊断","查看系统异常与事件","系统","chart",DiagnosticsPage,"错误 开机耗时 启动变慢");
+            RegisterTool("Crashes31","蓝屏分析","查看近期崩溃记录","系统","screen",CrashPage,"异常关机 追溯");
             RegisterTool("Network31","网络诊断","检查网络与 DNS","系统","network",NetworkPage);
             RegisterTool("Repair","系统修复","打开 Windows 修复工具","系统","shield",RepairPage);
             RegisterTool("Restore31","系统还原点","查看或通过系统创建还原点","系统","restore",RestorePointsPage);
@@ -82,6 +89,7 @@ namespace QingJian
             RegisterTool("ShareSetup","分享安装包","保存已验证的原版安装包","更新","share",ShareSetupPage);
             RegisterTool("Versions","更新日志","查看轻检版本历史","更新","clock",ReleaseHistoryPage);
             RegisterTool("UpdateTools","更新管理","备用地址、缓存与回滚","更新","refresh",UpdateToolsPage);
+            RegisterTool("RulesUpdate","清理规则更新","单独核对与更新应用规则","更新","shield",RulesUpdatePage,"签名 深度缓存");
             RegisterTool("UpdateNetwork","更新连接诊断","检测更新站和下载连接","更新","network",UpdateDiagnosticsPage);
             RegisterTool("HelpFile","使用说明","查看当前版本的操作指南","更新","report",Guide);
             LoadShelf();InitLibraryActions();
@@ -96,7 +104,7 @@ namespace QingJian
         }
         void LoadShelf()
         {
-            LoadLibrary();
+            LoadLibrary();LoadOrder();
             shelf.Clear();
             var known=catalog.Select(t=>t.Id).ToArray();
             shelf.AddRange(SafeStore.Read("home-31.txt").Split('|').Where(id=>known.Contains(id)).Distinct().Take(12));
@@ -165,7 +173,11 @@ namespace QingJian
             foreach(var tile in all.Children.OfType<Grid>())tile.Children.Clear();
             simple.Children.Clear();all.Children.Clear();
             var bar=Get<WrapPanel>("ToolGroups");bar.Children.Clear();
-            foreach(var group in groups)
+            Show("LibraryTabs",!starter);
+            Show("StarterTips",starter);
+            Btn("ToolView").Content=starter?"专业模式":"新手模式";
+            Btn("ToolView").ToolTip=starter?"显示全部工具，可在分类内拖动排序":"只展示常用工具和简要说明";
+            if(toolsOpen && !starter)foreach(var group in groups)
             {
                 int pos=Array.IndexOf(groups,group);
                 var button=new Button{Content=group,Style=(Style)win.FindResource("Quiet"),Height=32,Padding=new Thickness(14,0,14,0),
@@ -178,6 +190,8 @@ namespace QingJian
             simple.MaxWidth=180*simple.Columns;
             foreach(var t in LibraryItems())
             {
+                EnsureTile(t);
+                t.Button.ToolTip=t.Detail+(toolsOpen && !starter && groups[toolGroup]!="最近使用"?"  ·  可拖动排序":"");
                 if(toolsOpen){PaintTile(t);all.Children.Add(WithStar(t));}
                 else{PaintQuick(t);simple.Children.Add(t.Button);}
             }
@@ -222,7 +236,7 @@ namespace QingJian
                 new ToolEntry{Title="显示与性能",Detail="扫描模式 节能 极简运行 主题 颜色 提醒 字号 托盘",Run=DisplayPage,Group="首页"},
                 new ToolEntry{Title="数据存储位置",Detail="更换数据目录",Run=DataFolderPage,Group="首页"},
                 new ToolEntry{Title="检查更新",Detail="轻检在线升级",Run=UpdatePage,Group="首页"},
-                new ToolEntry{Title="体检记录",Detail="查看最近体检结果",Run=HealthLog,Group="首页"}};
+                new ToolEntry{Title="体检记录",Detail="查看最近体检结果",Run=HealthLog,Group="首页",Keys="评分趋势 7天 30天"}};
             ui.Cancel();var start=ui.Button("打开","Main",delegate{if(list.SelectedItem!=null)ui.Dialog.DialogResult=true;});
             Action filter=delegate{
                 var results=catalog.Concat(extra).Where(t=>t.Match(box.Text)).OrderByDescending(t=>t.Title.StartsWith(box.Text,StringComparison.OrdinalIgnoreCase)).ToList();

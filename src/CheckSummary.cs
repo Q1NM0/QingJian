@@ -158,7 +158,8 @@ namespace QingJian
             if(expiry.Length>0)Txt("HealthAdvice").Text+=expiry;
             var delta=HealthReview.Compare(current.Previous,report);
             Txt("HealthDelta").Text=delta;Show("HealthDelta",delta.Length>0);
-            Txt("HealthCounts").Text=String.Format("已检查 {0:N0} 处    ·    跳过 {1:N0} 处    ·    本次未删除文件或安装驱动",report.Visited,report.Skipped);
+            Txt("HealthCounts").Text=String.Format("已检查 {0:N0} 处    ·    跳过 {1:N0} 处    ·    {2}",report.Visited,report.Skipped,
+                Housekeeping.Enabled?"未清理候选或安装驱动，轻检自身整理见记录":"本次未删除文件或安装驱动");
             Txt("HealthStorage").Text=(current.ScoreNotSaved?"评分未写入数据目录，仍可导出本次结果。":"")+
                 (current.HistoryNotSaved?"未能保存体检记录。":"");
             Show("HealthStorage",current.ScoreNotSaved || current.HistoryNotSaved);

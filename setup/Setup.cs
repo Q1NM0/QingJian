@@ -18,7 +18,7 @@ using Microsoft.Win32.SafeHandles;
 
 [assembly: AssemblyTitle("轻检安装助手")]
 [assembly: AssemblyProduct("轻检安装助手")]
-[assembly: AssemblyVersion("3.3.0.0")]
+[assembly: AssemblyVersion("3.4.0.0")]
 [assembly: ComVisible(false)]
 
 namespace QingJianSetup
@@ -297,9 +297,12 @@ namespace QingJianSetup
             var receipt=Read(Record);
             if(Hash(receipt)!=launchReceipt)
                 throw new IOException("安装记录已变化，已停止打开轻检。");
-            string expected=Decode(receipt,false)[0];
+            string[] recorded=Decode(receipt,false);
+            string expected=recorded[0];
             if(expected!=Hash(Resource("QingJian.exe")) || Hash(Read(App))!=expected)
                 throw new IOException("主程序校验未通过，已停止打开轻检。");
+            if(Hash(Read(Helper))!=recorded[1] || Hash(Read(Guide))!=recorded[2])
+                throw new IOException("安装助手或使用说明已变化，已停止打开轻检。请重新核对安装文件。");
             CheckProduct(App,Version);
         }
         static void CheckProduct(string path,Version expected)

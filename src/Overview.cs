@@ -83,6 +83,7 @@ namespace QingJian
             ApplyPalette();
             BuildShelf(); InitDashboard();
             ActionOf("ThemeBtn",delegate {
+                try{SafeStore.Write("theme-sync-34.txt","off");}catch{}
                 night=!night; ApplyPalette(); RenderShelf(); FillDisks();RenderScore();
                 try{SafeStore.Write("appearance.txt",night?"dark":"light");}catch(Exception e){Tell("主题本次有效，无法写入设置。\n"+e.Message);}
             });
@@ -108,7 +109,7 @@ namespace QingJian
             if(toolsOpen)SetToolsPage(false);
             ReleaseScanView();
             Show("Home",false);Show("Results",false);Show("DriverPage",false);Show("DriverNav",false);
-            FillDisks();
+            if(win.IsLoaded)FillDisks();
             RenderScore();
         }
         void RepairPage()
@@ -162,6 +163,7 @@ namespace QingJian
             string detail=heading+"    ·    "+HealthReview.Level(report)+(comparison.Length>0?"\n"+comparison:"")+"\n"+report.Advice()+"\n\n"+text;
             try{SafeStore.Write(ScoreFile,report.SaveText());}
             catch{current.ScoreNotSaved=true;detail+="\n评分记录未写入数据目录。";}
+            try{HealthTrend.Save(report);}catch{detail+="\n趋势记录未写入，优先使用最近体检摘要。";}
             return detail;
         }
         static void StoreHealth(string text,string trigger)
@@ -192,10 +194,11 @@ namespace QingJian
         void HealthLog()
         {
             var ui=new Sheet(this,"体检记录",640);
-            ui.Note("保留最近 30 次一键体检和定时体检的摘要。记录仅保存在当前账户下。");
             var log=SafeStore.Read("health.log").Trim();
+            AddHealthTrend(ui,log);
+            ui.Note("最近 30 次摘要    ·    仅保存在本机",true);
             if(log.Length==0)ui.Note("暂无记录。可在总览点击「一键体检」。",true);
-            else ui.Readable(log.Replace("\n","\r\n\r\n").Replace("\t","\r\n"),355);
+            else ui.Readable(log.Replace("\n","\r\n\r\n").Replace("\t","\r\n"),208);
             ui.Cancel();ui.Show();
         }
     }

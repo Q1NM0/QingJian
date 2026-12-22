@@ -75,6 +75,11 @@ namespace QingJian
                 ui.Row("文件隔离区","单独还原文件或管理早期版本的隔离记录。",delegate{next=VaultPage;ui.Dialog.DialogResult=true;});
                 ui.Row("Windows 回收站","改用回收站处理的文件，请在回收站中还原。",OpenBin);
                 ui.Cancel();
+                if(batches.Count!=0)ui.Button("检查恢复能力","Btn",delegate{
+                    if(list.SelectedIndex<0)return;
+                    var selected=batches[list.SelectedIndex];
+                    next=()=>CheckRecovery(selected);ui.Dialog.DialogResult=true;
+                });
                 if(batches.Count!=0)ui.Button("查看并还原此批","Main",delegate{
                     if(list.SelectedIndex<0)return;
                     var selected=batches[list.SelectedIndex];
@@ -83,6 +88,37 @@ namespace QingJian
                 if(!ui.Show() || next==null)return;
                 try{next();}catch(Exception ex){Tell(ex.GetBaseException().Message);}
             }
+        }
+
+        void CheckRecovery(CleanupBatch selected)
+        {
+            bool elevated=EmptyKeyRecovery.IsElevated();
+            var keys=recentKeys.ToArray();
+            RecoveryAudit audit=null;
+            if(!StorageWork("正在检查恢复能力",token=>audit=RecoveryAudit.Read(selected,keys,elevated,token),
+                ()=>"只读检查快照、隔离文件内容与注册表凭据"))return;
+            ShowRecoveryAudit(selected,audit,elevated);
+        }
+
+        internal void ShowRecoveryAudit(CleanupBatch selected,RecoveryAudit audit,bool elevated)
+        {
+            var ui=new Sheet(this,"恢复能力检查",650);
+            ui.Note("快照清单完整    ·    "+selected.Display,true);
+            ui.Note(audit.Files+audit.Keys==0?"未找到通过检查的恢复项。":"通过检查    "+audit.Files+" 个文件    "+
+                Format.Size(audit.Bytes)+"    ·    "+audit.Keys+" 项注册表",true);
+            if(audit.SessionKeys>0)ui.Note("其中 "+audit.SessionKeys+" 项注册表只核实了本次运行的撤销记录。");
+            if(audit.Failed.Count>0)
+            {
+                ui.Note("未通过    "+audit.Failed.Count+" 项    ·    最多显示前 20 项",true);
+                ui.Readable(String.Join("\r\n\r\n",audit.Failed.Take(20)),143);
+            }
+            if(audit.IndexErrors>0)ui.Note("另有 "+audit.IndexErrors+" 条隔离记录或磁盘无法读取，可能包含其他批次。");
+            if(audit.ReceiptErrors>0)ui.Note("有 "+audit.ReceiptErrors+" 条注册表凭据或备份位置无法核验。");
+            if(elevated)ui.Note("管理员模式下未检查以前批次的本人空项凭据。");
+            ui.Note("快照仅记录清单。这里核对隔离文件的内容、注册表恢复记录和原位置，不写入也不还原。");
+            ui.Note("仅检查当前可访问的磁盘。回收站和已彻底清理的文件不在范围内。实际还原时仍需核对写入权限和同名冲突。");
+            ui.Cancel("返回");
+            ui.Show();
         }
 
         void ReviewBatch(CleanupBatch selected)
@@ -95,9 +131,9 @@ namespace QingJian
             var remembered=new HashSet<string>(keys.Select(k=>k.Original),StringComparer.OrdinalIgnoreCase);
             bool elevated=EmptyKeyRecovery.IsElevated();
             if(!StorageWork("正在核对快照和隔离记录",token=>{
-                preview=selected.Preview();
+                preview=selected.Preview(token);
                 token.ThrowIfCancellationRequested();
-                items=SafeStore.List(out errors).Where(e=>e.BatchId==selected.Id).ToList();
+                items=SafeStore.List(out errors,token).Where(e=>e.BatchId==selected.Id).ToList();
                 if(!elevated)try
                 {
                     var recovered=EmptyKeyRecovery.InBatch(selected.Id,token,out receiptErrors);

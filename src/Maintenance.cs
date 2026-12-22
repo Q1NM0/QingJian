@@ -147,7 +147,7 @@ namespace QingJian
         }
         void Guide()
         {
-            var ui=new Sheet(this,"轻检 3.3.0 使用说明",780);
+            var ui=new Sheet(this,"轻检 3.4.0 使用说明",780);
             using(var source=Assembly.GetExecutingAssembly().GetManifestResourceStream("Guide.txt"))
             {
                 if(source!=null)using(var r=new StreamReader(source))ui.Readable(r.ReadToEnd(),465);
@@ -233,6 +233,8 @@ namespace QingJian
         void AboutPage()
         {
             var ui=new Sheet(this,"设置与更新",690);
+            ui.Note(SafeLaunch.Enabled?"安全模式只临时使用默认偏好。正常重开即可恢复之前的偏好。":"若界面异常，按住 Shift 打开轻检，或用 --safe-mode 临时使用默认偏好。");
+            ui.Row("清理规则更新","独立检查应用缓存匹配规则，不用重新安装轻检。",RulesUpdatePage);
             ui.Note("轻检  "+Assembly.GetExecutingAssembly().GetName().Version.ToString(3)+"    ·    "+(Environment.Is64BitProcess?"64 位":"32 位")+"    ·    当前账户",true);
             var onStart=new CheckBox{Content="启动时检查更新",IsChecked=StartupUpdateEnabled,
                 Style=(Style)win.FindResource("Check"),Padding=new Thickness(8,0,0,0),Margin=new Thickness(0,10,0,4)};

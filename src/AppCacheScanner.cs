@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Security;
 using System.Text.RegularExpressions;
 
@@ -122,6 +123,30 @@ namespace QingJian
             string roaming = Folder(Environment.SpecialFolder.ApplicationData);
             ScanAt(context, context.Options.OnSelectedDrive(local) ? local : null,
                 context.Options.OnSelectedDrive(roaming) ? roaming : null, DateTime.UtcNow);
+            if(context.Options.OnSelectedDrive(roaming))
+            {
+                var policy=CachePolicy.Current();
+                if(policy.Products.Any(id=>Directory.Exists(Path.Combine(roaming,policy.Folder(id)))))
+                    ScanMatched(context,null,roaming,DateTime.UtcNow,policy,AppSnapshot.Load(context.Token).Entries.Select(a=>a.Name).ToArray());
+            }
+        }
+
+        static IEnumerable<Rule> Extra(CachePolicy policy,IEnumerable<string> installed)
+        {
+            var rules=new List<Rule>();
+            foreach(string id in policy.Products)
+                if(installed==null || CachePolicy.Installed(id,installed))
+                    AddWeb(rules,true,policy.Folder(id),id,false);
+            return rules;
+        }
+        internal static void ScanMatched(ScanContext context,string local,string roaming,DateTime now,CachePolicy policy,string[] installed)
+        {
+            if(context.Options.MinAgeDays<7 || context.Options.MinAgeDays>90 || installed==null)return;
+            var visited=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach(var rule in Extra(policy,installed)){
+                context.Checkpoint();
+                ScanFolder(context,rule,0,roaming,now.AddDays(-context.Options.MinAgeDays),visited);
+            }
         }
 
         internal static void ScanAt(ScanContext context, string local, string roaming, DateTime now)
@@ -168,7 +193,9 @@ namespace QingJian
                     context.Visit(file.FullName);
                     try
                     {
-                        if (!Eligible(rule, file, limit)) continue;
+                        string key=null;
+                        if(rule.Type!=Kind.PipOrphan && context.SkipKnown(file,rule.Label,limit,out key))continue;
+                        if (!Eligible(rule, file, limit)){context.StoreMiss(key);continue;}
                         string reason = rule.Label + "，至少 " + context.Options.MinAgeDays +
                             " 天未修改。请先退出相应程序";
                         context.Add(new Finding(Category.Junk, file.Name, file.FullName, reason,
@@ -197,7 +224,7 @@ namespace QingJian
                 if (!LocalPath(item.Path)) return false;
                 string[] localParts = Relative(item.Path, local);
                 string[] roamingParts = Relative(item.Path, roaming);
-                foreach (Rule rule in Rules)
+                foreach (Rule rule in Rules.Concat(ExtensionsFor(item)))
                 {
                     string[] segments = rule.Roaming ? roamingParts : localParts;
                     if (segments == null || segments.Length != rule.Parts.Length + 1) continue;
@@ -221,6 +248,12 @@ namespace QingJian
                 if (!FileError(ex)) throw;
                 return false;
             }
+        }
+
+        static IEnumerable<Rule> ExtensionsFor(Finding item)
+        {
+            foreach(var rule in Extra(CachePolicy.Current(),null))
+                if(rule.Label==item.DisplayType)yield return rule;
         }
 
         static string[] Relative(string path, string root)

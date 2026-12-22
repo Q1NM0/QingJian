@@ -18,6 +18,16 @@ namespace QingJian
         public string Current { get { return Matches.Count==0 ? "未知" :
             String.Join(" / ",Matches.Select(x=>DriverPolicy.Val(x.Version)).Distinct()); } }
         public string Info { get { return (CanInstall ? Reason : Block) + (Offer.Optional==true ? " · 可选更新" : ""); } }
+        public string Recommendation
+        {
+            get{
+                string channel=DriverCatalog.Channel(Offer.Title??"");
+                if(Offer.Optional==true && !channel.Contains("测试"))channel="可选";
+                return "Windows 更新    ·    "+channel+"    ·    "+
+                    (!CanInstall || Matches.Count==0?"暂不建议安装，请先核对上方原因。":
+                        DriverCatalog.Advice(Matches.OrderByDescending(x=>x.ProblemCode==28).First(),channel));
+            }
+        }
     }
 
     internal static class DriverPolicy
@@ -70,6 +80,8 @@ namespace QingJian
             c.Matches.AddRange(exact); c.Matches.AddRange(compatible);
             if (Key(o).Length==0 || String.IsNullOrWhiteSpace(o.Title))
                 c.Block="更新标识不完整，请使用系统更新。";
+            else if(DriverCatalog.Channel(o.Title).Contains("测试"))
+                c.Block="标题提示为测试或预览版本，轻检不安装此包。";
             else if (Firmware.IsMatch(String.Join(" ",o.ClassName,o.Title,o.Model,o.HardwareId)) ||
                 c.Matches.Any(d=>Firmware.IsMatch(d.ClassName+" "+d.Name+" "+d.InstanceId)))
                 c.Block="可能涉及固件或 BIOS，请按设备厂商说明或通过系统更新处理。";
@@ -172,7 +184,7 @@ namespace QingJian
 
     internal sealed class DriverBatch
     {
-        public int Done;
+        public int Done,Attempted;
         public bool NeedsRestart, Stopped, Failed;
         public List<string> Messages=new List<string>();
 
@@ -192,6 +204,7 @@ namespace QingJian
                 try
                 {
                     if(offer.Native==null) throw new InvalidOperationException("更新对象已失效。");
+                    batch.Attempted++;
                     DriverInstallResult state=install(offer.Native,consent && !offer.EulaAccepted,
                         delegate(string s){ progress(prefix+s); });
                     batch.Messages.Add(offer.Title+"    "+state.Message);

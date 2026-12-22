@@ -1,11 +1,12 @@
 param([System.Security.Cryptography.X509Certificates.X509Certificate2]$Certificate,
     [ValidatePattern('\A[0-9a-fA-F]{40}\z')][string]$SigningThumbprint,
-    [switch]$SignFeed, [switch]$InitializeFeedKey)
+    [switch]$SignFeed, [switch]$InitializeFeedKey,
+    [string]$RuleSet,[string]$RulesPage)
 $ErrorActionPreference='Stop'
 
 # The feed key is independent from the optional Windows Authenticode certificate.
 # Never regenerate it when a build runs under a different Windows account.
-function Get-QingJianFeedSignature([string[]]$Fields, [switch]$Initialize) {
+function Get-QingJianFeedSignature([string[]]$Fields, [switch]$Initialize,[switch]$Rules) {
     $local=[Environment]::GetFolderPath([Environment+SpecialFolder]::LocalApplicationData)
     if (!$local -or ![IO.Path]::IsPathRooted($local) -or ([IO.DriveInfo]::new([IO.Path]::GetPathRoot($local))).DriveType -ne 'Fixed') {
         throw 'A local Windows profile on a fixed drive is required'
@@ -62,7 +63,8 @@ function Get-QingJianFeedSignature([string[]]$Fields, [switch]$Initialize) {
             $source=[IO.File]::ReadAllText((Join-Path $PSScriptRoot 'src\FeedSignature.cs'))
             if (!$source.Contains('const string PublicKey="'+$public+'";')) {throw 'Publisher key does not match the pinned application public key'}
         }
-        $message=[Text.Encoding]::ASCII.GetBytes("QingJian/Windows/feed/v1`n"+($Fields -join "`n"))
+        $domain=if($Rules){"QingJian/Windows/cache-rules/v1`n"}else{"QingJian/Windows/feed/v1`n"}
+        $message=[Text.Encoding]::ASCII.GetBytes($domain+($Fields -join "`n"))
         $signature=$rsa.SignData($message,'SHA256')
         if (!$rsa.VerifyData($message,'SHA256',$signature)) {throw 'Feed signature check failed'}
         if ($Initialize) {Write-Output $public}
@@ -73,6 +75,27 @@ function Get-QingJianFeedSignature([string[]]$Fields, [switch]$Initialize) {
     }
 }
 
+if ($PSBoundParameters.ContainsKey('RuleSet') -or $PSBoundParameters.ContainsKey('RulesPage')) {
+    if ($InitializeFeedKey -or $Certificate -or $SignFeed -or $SigningThumbprint -or !$RulesPage -or
+        $RuleSet -cnotmatch '\A[1-9][0-9]{0,8}\|[A-Za-z][A-Za-z0-9]{0,29}(,[A-Za-z][A-Za-z0-9]{0,29}){0,31}\z') {throw 'Invalid rule list or mode'}
+    $file=Get-Item -LiteralPath $RulesPage
+    if($file.Name -notin @('site-index.html','index.html') -or $file.Attributes -band [IO.FileAttributes]::ReparsePoint){throw 'Invalid rule page'}
+    $html=[IO.File]::ReadAllText($file.FullName)
+    $pattern='<meta name="qingjian-rules" content="([^"]*)">'
+    $hits=[regex]::Matches($html,$pattern)
+    if($hits.Count -ne 1){throw 'Missing or duplicate rules'}
+    $old=$hits[0].Groups[1].Value
+    $parts=$RuleSet.Split('|')
+    if([int]$parts[0] -le 1 -or ($old -and [int]$parts[0] -le [int]$old.Split('|')[0])){throw 'Rules must advance'}
+    $products=$parts[1].Split(',')
+    if(($products|Sort-Object -Unique|Measure-Object).Count -ne $products.Count){throw 'Duplicate product'}
+    $source=[IO.File]::ReadAllText((Join-Path $PSScriptRoot 'src\CachePolicy.cs'))
+    foreach($product in $products){if(!$source.Contains('{"'+$product+'",')){throw 'Unknown rule identifier'}}
+    $signature=Get-QingJianFeedSignature -Fields @($RuleSet) -Rules
+    $next='<meta name="qingjian-rules" content="'+$RuleSet+'|'+$signature+'">'
+    [IO.File]::WriteAllText($file.FullName,$html.Replace($hits[0].Value,$next),[Text.UTF8Encoding]::new($false))
+    return
+}
 if ($PSBoundParameters.ContainsKey('SigningThumbprint') -and ($Certificate -or $InitializeFeedKey)) {
     throw 'Do not combine -SigningThumbprint with -Certificate or -InitializeFeedKey'
 }

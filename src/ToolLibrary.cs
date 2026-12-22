@@ -43,10 +43,11 @@ namespace QingJian
         IEnumerable<ToolEntry> LibraryItems()
         {
             if(!toolsOpen)return shelf.Select(id=>catalog.First(t=>t.Id==id));
+            if(starter)return guided.Select(id=>catalog.First(t=>t.Id==id));
             string group=groups[toolGroup];
             if(group=="收藏" || group=="最近使用")
                 return (group=="收藏"?stars:recent).Select(id=>catalog.First(t=>t.Id==id));
-            return catalog.Where(t=>t.Group==group);
+            return catalog.Where(t=>t.Group==group).OrderBy(t=>order.IndexOf(t.Id));
         }
         Grid WithStar(ToolEntry t)
         {

@@ -4,6 +4,7 @@ using System.IO;
 using System.Linq;
 using System.Text;
 using System.Security.Cryptography;
+using System.Threading;
 
 namespace QingJian
 {
@@ -111,6 +112,8 @@ namespace QingJian
                 writer.Flush();stream.Flush(true);
             }
             File.Move(temp,record.FileName);
+            // Read every encrypted block and the end marker before enabling any mutation.
+            record.Preview();
             active=id;
             return record;
         }
@@ -134,7 +137,7 @@ namespace QingJian
             return list.OrderByDescending(x=>x.name,StringComparer.Ordinal).ToList();
         }
 
-        internal string Preview()
+        internal string Preview(CancellationToken token=default(CancellationToken))
         {
             DataLocation.CheckCurrent();
             SafeStore.CheckDir(Root,false);
@@ -147,6 +150,7 @@ namespace QingJian
                 bool limited=false;
                 for(int block=0; ;block++)
                 {
+                    token.ThrowIfCancellationRequested();
                     int length=reader.ReadInt32();
                     if(length<=0 || length>1024*1024 || length>stream.Length-stream.Position)throw new IOException("快照损坏。");
                     byte[] plain=ProtectedData.Unprotect(reader.ReadBytes(length),Purpose(name,block),DataProtectionScope.CurrentUser);

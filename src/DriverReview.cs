@@ -64,6 +64,7 @@ namespace QingJian
                 ui.Note("当前版本    "+c.Current+"    ·    候选版本    "+DriverPolicy.Val(c.Target));
                 ui.Note("提供商    "+DriverPolicy.Val(offer.Provider)+"    ·    驱动日期    "+DriverPolicy.Date(offer.Date));
                 ui.Note(c.Info);
+                ui.Note(c.Recommendation);
                 if (!offer.EulaAccepted)
                 {
                     if (String.IsNullOrWhiteSpace(offer.EulaText))return false;
@@ -122,6 +123,9 @@ namespace QingJian
                 }));
             };
             DriverBatch batchResult=null;
+            InventoryResult refreshed=null;
+            string review="";
+            var checkedDevices=new List<DeviceDriver>();
             string title,description;
             try
             {
@@ -142,19 +146,55 @@ namespace QingJian
                 title=batchResult.Failed?"部分更新未完成":batchResult.Stopped?"已停止后续更新":
                     restartNeeded?"Windows 提示需要重启":"所选驱动已安装";
                 description="已确认安装 "+batchResult.Done+" / "+chosen.Count+" 项。"+
-                    (restartNeeded?"请保存工作后手动重启，再检查驱动。":"请查看记录并重新检查更新。");
+                    (restartNeeded?"请保存工作后手动重启，再检查驱动。":"请查看本次复查结果。");
+                if(batchResult.Attempted>0)
+                {
+                    DriverBanner("正在复查设备","正在核对安装后的版本和设备状态，不再安装驱动。");
+                    Btn("DriverCancel").Content="停止复查";
+                    try{refreshed=await Task.Run(()=>DriverInventory.Read(token),token);}
+                    catch(Exception){refreshed=null;}
+                    var lines=new List<string>();
+                    foreach(var choice in chosen.Take(batchResult.Attempted))
+                        foreach(var device in choice.Matches)
+                        {
+                            checkedDevices.Add(device);
+                            lines.Add(device.Name+"    "+DriverRecheck.State(device,choice.Target,refreshed,restartNeeded));
+                        }
+                    review="安装后复查\r\n"+String.Join("\r\n",lines);
+                    if(refreshed==null)review+="\r\n未完成设备复查，请手动刷新本机清单。";
+                    Record(review);
+                }
             }
             catch(OperationCanceledException){title="已取消复核";description="未开始安装，请重新检查更新。";}
             catch(Exception ex){title="驱动更新未完成";description=ex.Message;}
             finally {DriverBusy(false);}
             string list=String.Join("\r\n",chosen.Select(c=>c.Offer.Title+"    "+c.Current+" → "+DriverPolicy.Val(c.Target)));
             description+=SaveDriverAction(title+"    "+description+"\r\n所选项目\r\n"+list+
-                (batchResult==null?"":"\r\n实际结果\r\n"+String.Join("\r\n",batchResult.Messages)));
+                (batchResult==null?"":"\r\n实际结果\r\n"+String.Join("\r\n",batchResult.Messages))+
+                (review.Length>0?"\r\n"+review:""));
             InvalidateDrivers(title,description);
+            if(refreshed!=null && refreshed.Complete)
+            {
+                inventoryWhen=DateTime.Now;
+                DisplayDriverData(refreshed,new List<DriverOffer>(),false);
+                RenderDrivers();
+            }
             var ui=new Sheet(this,title,590);
             ui.Note(description,true);
             if(batchResult!=null)ui.Readable(String.Join("\r\n\r\n",batchResult.Messages),276);
-            ui.Note("设备列表是安装前的快照。更新状态可能要在重启后才会反映出来。");
+            if(review.Length>0)
+            {
+                ui.Note("设备状态和版本可能需要重启后才能确认。复查仅针对尝试更新的设备。",true);
+                ui.Readable(review,172);
+                ui.Note("若更新后出现异常，选择设备并在「驱动程序」页核对能否回退。");
+                var targets=new ComboBox{ItemsSource=checkedDevices,DisplayMemberPath="Name",SelectedIndex=0,Height=35};
+                ui.Add(targets);
+                ui.Button("属性与回退  ↗","Link",delegate{
+                    var device=targets.SelectedItem as DeviceDriver;
+                    if(device!=null)DriverProperties(device);
+                });
+            }
+            if(refreshed==null || !refreshed.Complete)ui.Note("当前页面仍显示安装前的设备清单，建议重新刷新。");
             if(batchResult==null || batchResult.Failed)
             {
                 ui.Note("请检查网络和 Windows 更新状态，按系统提示重启后重新检查。若更新后出现异常，请在设备管理器的驱动程序属性中核对能否回退。");

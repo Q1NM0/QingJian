@@ -142,6 +142,7 @@ namespace QingJian
             preview.Visibility=input.Visibility;
             color.SelectionChanged+=delegate{input.Visibility=preview.Visibility=color.SelectedIndex==4?Visibility.Visible:Visibility.Collapsed;};
             var compact=check("首页显示常用工具",display.Compact);
+            var follow=check("跟随 Windows 深浅色",FollowWindows);
             var zoom=choice("界面和字号缩放（%）",new[]{90,100,110,120,130},display.Zoom);
             ui.Note("会根据屏幕和窗口大小限制缩放幅度。需要更大字号时可先最大化。");
             var tray=check("最小化时收进系统托盘，双击图标恢复",display.Tray);
@@ -165,6 +166,8 @@ namespace QingJian
                 if(activeMode==0)StopStartupCheck();
                 accentHex=color.SelectedIndex==4?input.Text.ToUpperInvariant():accents[color.SelectedIndex];
                 SafeStore.Write("accent-31.txt",accentHex);
+                SafeStore.Write("theme-sync-34.txt",follow.IsChecked==true?"on":"off");
+                night=PreferredNight();
             }catch(Exception ex){Tell("部分设置无法保存。\n"+ex.Message);}
             ApplyPalette();SaveDisplay();FillDisks();RenderScore();
         }
@@ -247,7 +250,7 @@ namespace QingJian
             if(trayIcon!=null)return;
             try
             {
-                trayIcon=new Forms.NotifyIcon{Text="轻检 3.3.0",Icon=System.Drawing.Icon.ExtractAssociatedIcon(Assembly.GetExecutingAssembly().Location)};
+                trayIcon=new Forms.NotifyIcon{Text="轻检 3.4.0",Icon=System.Drawing.Icon.ExtractAssociatedIcon(Assembly.GetExecutingAssembly().Location)};
                 trayIcon.ContextMenu=new Forms.ContextMenu();
                 trayIcon.ContextMenu.MenuItems.Add("打开轻检",delegate{ShowDesktop();});
                 trayIcon.ContextMenu.MenuItems.Add("通知中心",delegate{ShowDesktop();if(win.IsEnabled && !busy && !driverWorking)InboxPage();});

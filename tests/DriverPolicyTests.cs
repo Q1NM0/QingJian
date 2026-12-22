@@ -238,13 +238,13 @@ namespace QingJian
             Rejected(() => test.Run(new[] { tasks[0], tasks[0] }, true), "conflicting batch");
             Check(test.Calls.Count == 0, "no action before validating entire batch");
             var batch = test.Run(tasks, true);
-            Check(batch.Done == 3 && !batch.Failed && !batch.Stopped && !batch.NeedsRestart &&
+            Check(batch.Done == 3 && batch.Attempted == 3 && !batch.Failed && !batch.Stopped && !batch.NeedsRestart &&
                 test.Calls.SequenceEqual(tasks.Select(t => t.Offer.Native)), "batch order and completion");
             Check(test.Consent.SequenceEqual(new[] { false, true, false }), "license consent scoped to pending offer");
             Check(test.Progress.Count == 3 && test.Progress[2].Contains("3/3"), "progress numbering");
             test = new MockInstall();
             batch = test.Run(tasks, true, new CancellationToken(true));
-            Check(batch.Stopped && batch.Done == 0 && test.Calls.Count == 0, "cancelled before first action");
+            Check(batch.Stopped && batch.Attempted == 0 && batch.Done == 0 && test.Calls.Count == 0, "cancelled before first action");
             test.Respond = delegate {return new DriverInstallResult{Stopped=true,Message="cancelled after download"};};
             batch = test.Run(tasks,true);
             Check(batch.Stopped && !batch.Failed && batch.Done==0 && test.Calls.Count==1,"cancelled after download");
@@ -265,7 +265,7 @@ namespace QingJian
             }
             test = new MockInstall { Respond = n => Result(n == 1) };
             batch = test.Run(tasks, true);
-            Check(batch.Failed && batch.Done == 1 && test.Calls.Count == 2 && !batch.NeedsRestart,
+            Check(batch.Failed && batch.Done == 1 && batch.Attempted == 2 && test.Calls.Count == 2 && !batch.NeedsRestart,
                 "first failure ends batch");
             test = new MockInstall { Respond = delegate { throw new InvalidOperationException("mock error"); } };
             batch = test.Run(tasks, true);
@@ -274,7 +274,7 @@ namespace QingJian
             test = new MockInstall();
             tasks[0].Offer.Native = null;
             batch = test.Run(tasks, true);
-            Check(batch.Failed && batch.Done == 0 && test.Calls.Count == 0, "missing update object");
+            Check(batch.Failed && batch.Done == 0 && batch.Attempted == 0 && test.Calls.Count == 0, "missing update object");
         }
 
         public static void Main()

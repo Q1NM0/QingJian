@@ -154,6 +154,38 @@ namespace QingJian
             Check(data.Results.Count==4 && !data.Results.Last().Selectable && !data.Results.Last().InUse,"missing file remains protected");
             Check(d.Get<TextBlock>("ResultScope").Text.Contains("复查 1"),"outcome visible");
         }
+        static void Planner()
+        {
+            var data=new ScanContext(new Options(),CancellationToken.None);
+            foreach(int i in new[]{2,10,1})
+                data.Results.Add(new Finding(Category.Junk,"tmp"+i,@"D:\Temp\Example"+i+".tmp","临时文件，样例",
+                    i*1048576L,DateTime.Now.AddDays(-15)){Recommended=i!=10,ReviewNote="核实",Selected=i==10});
+            Present(data);
+            for(int step=0;step<2;step++)
+            {
+                bool seen=false;
+                d.win.Dispatcher.BeginInvoke(new Action(delegate{
+                    var w=d.win.OwnedWindows.OfType<Window>().FirstOrDefault(x=>x.IsVisible);
+                    if(w==null)return;
+                    try{
+                        w.UpdateLayout();
+                        var input=Visuals<TextBox>(w).Single(x=>x.Name=="SpaceTarget");
+                        input.Text="2";
+                        var b=Visuals<Button>(w).Single(x=>x.Content as string=="生成方案");
+                        b.RaiseEvent(new RoutedEventArgs(Button.ClickEvent,b));
+                        w.UpdateLayout();
+                        var save=Visuals<Button>(w).Single(x=>x.Content as string=="仅勾选方案");
+                        var txt=String.Join(" ",Visuals<TextBlock>(w).Select(y=>y.Text));
+                        seen=save.IsEnabled && txt.Contains("2 MB") && txt.Contains("0 B") && txt.Contains("原勾选");
+                        CaptureWindow((FrameworkElement)w.Content,"cleanup-planner");
+                        if(step==1)save.RaiseEvent(new RoutedEventArgs(Button.ClickEvent,save));
+                    }finally{if(w.IsVisible)w.DialogResult=false;}
+                }),DispatcherPriority.ApplicationIdle);
+                Click("PreviewCleanup");
+                Check(seen && data.Results.Single(f=>f.Selected).Title==(step==0?"tmp10":"tmp2") && !data.Operations.Any(),
+                    step==0?"preview and cancel unchanged":"apply plan only selects");
+            }
+        }
         static void Guidance()
         {
             var data=new ScanContext(new Options(),CancellationToken.None){Visited=350};
@@ -226,6 +258,42 @@ namespace QingJian
             d.ApplyCleanupResult(result,1);
             Check(complete,"effect report with failures");
             Check(data.Operations[0].Contains("成功 1") && data.Results.Count==2 && data.Results[0]==failed,"summary retained");
+            var success=new Desktop.Outcome{Review=new RemovalReview(),Comparison=new VolumeDelta(new string[0])};
+            success.Done.Add(failed);
+            complete=false;
+            d.win.Dispatcher.BeginInvoke(new Action(delegate{
+                var w=d.win.OwnedWindows.OfType<Window>().FirstOrDefault(x=>x.IsVisible);
+                if(w==null)return;
+                w.UpdateLayout();
+                var timer=new DispatcherTimer{Interval=TimeSpan.FromMilliseconds(420)};
+                timer.Tick+=delegate{
+                    timer.Stop();
+                    var mark=Visuals<System.Windows.Shapes.Path>(w).FirstOrDefault(p=>p.StrokeDashArray!=null && p.StrokeDashArray.Count==2);
+                    complete=Visuals<TextBlock>(w).Any(t=>t.Text=="处理完成") && mark!=null && mark.StrokeDashOffset==0;
+                    CaptureWindow((FrameworkElement)w.Content,"cleanup-complete");
+                    w.DialogResult=false;
+                };
+                timer.Start();
+            }),DispatcherPriority.ApplicationIdle);
+            d.ApplyCleanupResult(success,0);
+            Check(complete,"success marker only on complete report");
+            using(var selected=CleanupBatch.Begin("预检",new[]{"synthetic"}))
+            {
+                var audit=new RecoveryAudit{Files=1,Bytes=500,Keys=2,SessionKeys=1};
+                audit.Failed.Add("sample.tmp    原位置已有同名文件或目录。");
+                complete=false;
+                d.win.Dispatcher.BeginInvoke(new Action(delegate{
+                    var w=d.win.OwnedWindows.OfType<Window>().FirstOrDefault(x=>x.IsVisible);
+                    if(w==null)return;
+                    w.UpdateLayout();
+                    complete=Visuals<TextBlock>(w).Any(t=>t.Text.Contains("通过检查    1 个文件")) &&
+                        Visuals<TextBox>(w).Any(t=>t.Text.Contains("已有同名"));
+                    CaptureWindow((FrameworkElement)w.Content,"recovery-audit");
+                    w.DialogResult=false;
+                }),DispatcherPriority.ApplicationIdle);
+                d.ShowRecoveryAudit(selected,audit,false);
+                Check(complete,"read-only restoration checks and conflicts");
+            }
         }
         [STAThread]
         static int Main()
@@ -241,6 +309,7 @@ namespace QingJian
                 NoRecommendations();
                 Click("OverviewBack");SwitchTheme();
                 Decisions();
+                Planner();
                 Guidance();
                 Effects();
                 EdgeCases();

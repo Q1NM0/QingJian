@@ -118,7 +118,9 @@ namespace QingJian
                                 FileInfo file = (FileInfo)entry;
                                 bool recommended;
                                 string label;
-                                if (!Eligible(scope, file, cutoff, out recommended, out label)) continue;
+                                string key;
+                                if(context.SkipKnown(file,scope.Label,cutoff,out key))continue;
+                                if (!Eligible(scope, file, cutoff, out recommended, out label)){context.StoreMiss(key);continue;}
                                 var result = new Finding(Category.Junk, file.Name, file.FullName,
                                     label + "，至少 " + days + " 天未修改" + scope.Note, file.Length, file.LastWriteTime);
                                 result.InspectOnly = file.FullName.Length >= 260;

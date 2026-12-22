@@ -6,6 +6,7 @@ using System.Threading;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
+using System.Windows.Media.Animation;
 using System.Threading.Tasks;
 
 namespace QingJian
@@ -24,6 +25,12 @@ namespace QingJian
             ui.Note(suggested==0?"没有推荐项。需要腾出空间时，请先核对文件用途。":
                 "优先核对 "+suggested+" 个推荐项，其他项目默认保留。",true);
             if(locked>0)ui.Note(locked+" 个文件仍在使用。退出相关程序后，可点「复查占用文件」。");
+            var ranking=CleanupPlan.Rank(rows);
+            if(ranking.Length>0)
+            {
+                ui.Note("来源占用排行    ·    含暂时不能清理的文件",true);
+                ui.Readable(String.Join("\r\n",ranking),110);
+            }
             if(sources.Count>0)
             {
                 ui.Note("缓存来源    ·    按本次扫描范围统计",true);
@@ -61,7 +68,7 @@ namespace QingJian
             ui.Note(String.Join("、",affected.Take(5).Select(g=>g.Key+" × "+g.Count()))+
                 (affected.Count>5?" 等 "+affected.Count+" 类。":"。"));
             foreach(var consequence in chosen.Select(CleanupInsights.Impact).Distinct())ui.Note(consequence);
-            ui.Note("处理前保存加密清单，保存失败会停止。清单不含文件内容。");
+            ui.Note("处理前保存并核验加密快照，核验失败会停止。快照仅含清单，不含文件内容。");
             CheckBox recycle = null;
             if (files > 0)
             {
@@ -219,6 +226,23 @@ namespace QingJian
             ApplyCleanupResult(result,chosen.Count-handled);
         }
 
+        static void CompletionMark(Sheet ui)
+        {
+            var row=new StackPanel{Orientation=Orientation.Horizontal};
+            var ink=Paint("#008364");
+            var mark=new System.Windows.Shapes.Path{
+                Data=Geometry.Parse("M 2 11 L 8 17 L 21 3"),Stroke=ink,Width=24,Height=21,StrokeThickness=2.4,
+                StrokeDashArray=new DoubleCollection{15,15},StrokeStartLineCap=PenLineCap.Round,
+                StrokeEndLineCap=PenLineCap.Round,StrokeLineJoin=PenLineJoin.Round,Margin=new Thickness(0,0,7,0)};
+            row.Children.Add(mark);
+            row.Children.Add(new TextBlock{Text="处理完成",FontWeight=FontWeights.DemiBold,Foreground=ink});
+            ui.Add(row);
+            if(SystemParameters.ClientAreaAnimation && !SystemParameters.HighContrast)
+                ui.Dialog.Loaded+=delegate{
+                    mark.BeginAnimation(System.Windows.Shapes.Shape.StrokeDashOffsetProperty,
+                        new DoubleAnimation(15,0,TimeSpan.FromMilliseconds(260)){FillBehavior=FillBehavior.Stop});
+                };
+        }
         internal void ApplyCleanupResult(Outcome result,int stopped)
         {
             ctx.Results.RemoveAll(f => result.Done.Contains(f));
@@ -243,6 +267,7 @@ namespace QingJian
             ShowResultOverview(stopped>0 || result.Failed.Count>0);
             var ui = new Sheet(this, stopped > 0 ? "清理效果报告    ·    已停止" : "清理效果报告", 580);
             int recycled = result.Done.Count(f => f.Category == Category.Junk);
+            if(stopped==0 && result.Done.Count>0 && result.Failed.Count==0)CompletionMark(ui);
             ui.Note(report,true);
             if (result.Failed.Count > 0)
             {

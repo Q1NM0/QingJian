@@ -8,6 +8,7 @@ using System.Security.Principal;
 using System.Security.Cryptography;
 using System.Runtime.InteropServices;
 using System.Text;
+using System.Threading;
 using Microsoft.Win32.SafeHandles;
 
 namespace QingJian
@@ -38,16 +39,21 @@ namespace QingJian
             ".ppt",".pptx",".pptm",".pps",".ppsx",".potx",".odt",".odp",".ods",".odg",".wps",".wpt",
             ".et",".ett",".dps",".dpt",".rtf",".pdf",".csv",".one",".vsdx",".pages",".numbers",".keynote",
             ".sav",".save",".gsv",".sgm",".ess",".fos",".sl2",".rpgsave",".mcworld",".bson",".qmsg",
-            ".db-wal",".db-shm",".db-journal",".sqlite-wal",".sqlite-shm",".sqlite-journal",".edb",".db3"
+            ".db-wal",".db-shm",".db-journal",".sqlite-wal",".sqlite-shm",".sqlite-journal",".edb",".db3",
+            ".kdb",".1pux",".1pif",".opvault",".psafe3",".pwm",".keyx",".ppk",".srm",".sav2",".sav3",".dsv",".rsv",".rxdata",".rvdata2"
         };
         static readonly HashSet<string> documents=new HashSet<string>(StringComparer.OrdinalIgnoreCase){
             ".doc",".docx",".docm",".xlsx",".xls",".xlsm",".ppt",".pptx",".csv",".pdf",".wps",".et",".odt",
             ".rtf",".txt",".md",".zip",".rar",".7z",".jpg",".jpeg",".png",".mp4",".mov",".psd",".dwg"
         };
         static readonly string[] criticalNames={"钱包","助记词","私钥","密钥","身份证","密码","财务","发票","合同","重要资料",
-            "毕业论文","备份","password","wallet","recovery key","id_rsa","id_ed25519","seed phrase"};
+            "毕业论文","备份","password","wallet","recovery key","id_rsa","id_ed25519","seed phrase",
+            "Login Data","Web Data","logins.json","key4.db","key3.db","credentials.json","recovery codes","私聊记录","恢复密钥"};
         static readonly string[] personalData={
             @"\Saved Games\",@"\SaveGames\",@"\SaveData\",@"\GameSaves\",@"\Saves\",@"\My Games\",
+            @"\.ssh\",@"\.gnupg\",@"\.aws\",@"\Microsoft\Credentials\",@"\Microsoft\Vault\",@"\Microsoft\Protect\",
+            @"\KeePass\",@"\1Password\",@"\Bitwarden\",@"\Signal\sql\",@"\WeChat Files\Msg\",@"\Msg\",
+            @"\Rockstar Games\Profiles\",@"\remote\saves\",@"\savegame\",@"\Uplay\savegames\",
             @"\Steam\userdata\",@"\Steam\steamapps\compatdata\",@"\.minecraft\saves\",@"\游戏存档\",@"\存档\",
             @"\MsgAttach\",@"\db_storage\",@"\nt_qq\nt_data\Msg\",@"\MsgBackup\",@"\聊天记录\",@"\ChatHistory\",
             @"\WeChat\Msg\",@"\Weixin\Msg\",@"\QQ\Msg\",@"\Telegram Desktop\tdata\",@"\WhatsApp\Databases\"
@@ -78,7 +84,7 @@ namespace QingJian
             foreach(var word in criticalNames)
                 if(path.IndexOf(word,Eq)>=0)return true;
             // Look through temporary suffixes such as .docx.tmp and .key.bak.
-            for(int depth=0;depth<4;++depth)
+            while(name.Length!=0)
             {
                 string ext=Path.GetExtension(name);
                 if(String.IsNullOrEmpty(ext))break;
@@ -171,6 +177,7 @@ namespace QingJian
         }
         internal static void Write(string name,string value)
         {
+            if(SafeLaunch.Store(name,value))return;
             lock(gate)
             {
                 CheckDir(Data,true);
@@ -189,6 +196,8 @@ namespace QingJian
         }
         internal static string Read(string name)
         {
+            string temporary;
+            if(SafeLaunch.Read(name,out temporary))return temporary;
             try{DataLocation.CheckCurrent();return File.ReadAllText(Path.Combine(Data,name),Encoding.UTF8);}catch{return "";}
         }
         internal static void History(string kind,string name,long size=0)
@@ -264,7 +273,13 @@ namespace QingJian
         {
             var info=new FileInfo(file);
             if(info.Length>128*1024 || (info.Attributes&FileAttributes.ReparsePoint)!=0)throw new IOException("恢复信息异常。");
-            var bytes=ProtectedData.Unprotect(File.ReadAllBytes(file),purpose,DataProtectionScope.CurrentUser);
+            byte[] bytes;
+            using(var stream=new FileStream(file,FileMode.Open,FileAccess.Read,FileShare.Read))
+            using(var input=new BinaryReader(stream))
+            {
+                if(!SingleLink(stream) || stream.Length>128*1024)throw new IOException("恢复信息异常。");
+                bytes=ProtectedData.Unprotect(input.ReadBytes((int)stream.Length),purpose,DataProtectionScope.CurrentUser);
+            }
             using(var r=new BinaryReader(new MemoryStream(bytes),Encoding.UTF8))
             {
                 var e=new Entry{Id=r.ReadString(),Original=Normal(r.ReadString()),Size=r.ReadInt64(),Time=r.ReadInt64(),
@@ -281,21 +296,24 @@ namespace QingJian
                 return e;
             }
         }
-        public static List<Entry> List(out int errors)
+        public static List<Entry> List(out int errors,CancellationToken token=default(CancellationToken))
         {
             var list=new List<Entry>();errors=0;
             foreach(string drive in TestRoot!=null?new[]{Path.GetPathRoot(TestRoot)}:DiskCatalog.ReadyRoots())
             {
+                token.ThrowIfCancellationRequested();
                 try
                 {
                     string dir=Vault(drive,false);
                     if(dir==null)continue;
                     foreach(string file in Directory.EnumerateFiles(dir,"*.qji"))
                     {
+                        token.ThrowIfCancellationRequested();
                         try {var e=Load(file);if(File.Exists(e.Payload))list.Add(e);else errors++;}
                         catch{errors++;}
                     }
                 }
+                catch(OperationCanceledException){throw;}
                 catch{errors++;}
             }
             return list.OrderByDescending(e=>e.Stored).ToList();
@@ -315,18 +333,49 @@ namespace QingJian
                 if(expectedHash!=null && !String.Equals(expectedHash,e.Digest,Eq))
                     throw new IOException("文件内容在复核后改变，已跳过。");
                 Save(e);
+                VerifiedEntry(e);
                 try {Rename(f.SafeFileHandle,e.Payload);}
                 catch{try{File.Delete(e.Index);}catch{}throw;}
             }
             Log("移入隔离区",path,bytes);
         }
-        public static void Finish(Entry item,bool purge)
+        static Entry VerifiedEntry(Entry item)
         {
             string vault=Vault(Path.GetPathRoot(item.Original),false);
             if(!String.Equals(vault,item.Folder,Eq))throw new IOException("无法验证隔离目录。");
             var e=Load(item.Index);
             if(e.Original!=item.Original || e.Digest!=item.Digest || e.Size!=item.Size || e.Time!=item.Time || e.BatchId!=item.BatchId ||
                 IsProtected(e.Original))throw new IOException("记录改变或原位置已受保护。");
+            return e;
+        }
+        internal static void CheckRestore(Entry item,CancellationToken token)
+        {
+            var e=VerifiedEntry(item);
+            CheckDir(Path.GetDirectoryName(e.Original),false);
+            try
+            {
+                File.GetAttributes(e.Original);
+                throw new IOException("原位置已有同名文件或目录。");
+            }
+            catch(FileNotFoundException){}
+            using(var f=Lock(e.Payload,e,true))
+            using(var sha=SHA256.Create())
+            {
+                byte[] buffer=new byte[65536];
+                int length;
+                while((length=f.Read(buffer,0,buffer.Length))>0)
+                {
+                    token.ThrowIfCancellationRequested();
+                    sha.TransformBlock(buffer,0,length,buffer,0);
+                }
+                sha.TransformFinalBlock(buffer,0,0);
+                if(BitConverter.ToString(sha.Hash).Replace("-","")!=e.Digest)
+                    throw new IOException("隔离文件内容校验失败。");
+            }
+        }
+        public static void Finish(Entry item,bool purge)
+        {
+            var e=VerifiedEntry(item);
             using(var f=Lock(e.Payload,e))
             {
                 if(Hash(f)!=e.Digest)throw new IOException("校验失败，已保留隔离副本。");
@@ -378,9 +427,9 @@ namespace QingJian
                 (((long)info.SizeHi<<32)|info.SizeLo)==size &&
                 (((long)info.Written.dwHighDateTime<<32)|(uint)info.Written.dwLowDateTime)==time;
         }
-        static FileStream Lock(string name,Entry e)
+        static FileStream Lock(string name,Entry e,bool readOnly=false)
         {
-            var h=CreateFile(name,0x80010000,0,IntPtr.Zero,3,0x00200000,IntPtr.Zero);
+            var h=CreateFile(name,readOnly?0x80000000u:0x80010000u,0,IntPtr.Zero,3,0x00300000,IntPtr.Zero);
             if(h.IsInvalid){var error=new Win32Exception();h.Dispose();throw error;}
             try
             {

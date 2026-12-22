@@ -91,6 +91,7 @@ namespace QingJian
                 "\""+Path.Combine(Environment.SystemDirectory,"devmgmt.msc")+"\"");});
             ActionOf("UpdateOptions",delegate{Open("ms-settings:windowsupdate-optionalupdates");});
             ActionOf("DriverRefresh",delegate{CheckDrivers(false);});
+            ActionOf("DriverSource",delegate{VendorVersions(null,win);});
             ActionOf("DriverSearch",delegate{CheckDrivers(true);});
             ActionOf("DriverCancel",StopDriverTask);
             ActionOf("DriverInstall",RequestDriverInstall);
@@ -150,7 +151,7 @@ namespace QingJian
             Show("DriverSearch",!active);Show("DriverRefresh",!active);Show("DriverCancel",active);
             Btn("DriverCancel").Content=install?"停止后续更新":"停止检查";
             Btn("DriverCancel").IsEnabled=true;
-            foreach(var id in new[]{"DriverNav","DriverDeselect","DriverExport","DriverLog","UpdateOptions","DriverRows","DriverQuery","DriverInstall","ClearDriverQuery"})
+            foreach(var id in new[]{"DriverNav","DriverDeselect","DriverExport","DriverLog","UpdateOptions","DriverRows","DriverQuery","DriverInstall","ClearDriverQuery","DriverSource"})
                 Get<UIElement>(id).IsEnabled=!active;
             foreach(var id in driverTabs)Btn(id).IsEnabled=!active;
             if(!active)DriverCounts();
@@ -312,6 +313,7 @@ namespace QingJian
             Btn("DriverInstall").IsEnabled=!driverWorking && count>0 && driverComplete && !restartNeeded;
             Btn("DriverInstall").Content=Admin()?"安装所选驱动":"管理员复核";
             Btn("DriverExport").IsEnabled=!driverWorking && machineRows.Count>0;
+            Btn("DriverSource").IsEnabled=!driverWorking && machineRows.Count>0;
         }
 
         void DriverDetails(DriverRow row)
@@ -328,6 +330,9 @@ namespace QingJian
                 ui.Note(DriverPolicy.Label(d),true);
                 if(d.ProblemCode!=0)ui.Note(UpgradeInfo.Advice(d.ProblemCode));
                 ui.Note("更新状态    "+row.Badge);
+                ui.Note("如更新后出现异常，可在设备属性的「驱动程序」页核对能否回退。回退需 Windows 保留旧版。");
+                ui.Button("属性与回退  ↗","Link",delegate{DriverProperties(d);});
+                ui.Button("厂商版本","Btn",delegate{VendorVersions(d,ui.Dialog);});
                 var related=offers.Where(r=>r.Choice.Matches.Contains(d)).ToList();
                 foreach(var candidate in related)ui.Note(candidate.Name+"    "+candidate.Choice.Info);
                 if(related.Count>0)ui.Button("查看更新","Main",delegate{ui.Dialog.DialogResult=true;});
@@ -340,6 +345,7 @@ namespace QingJian
                 ui.Note("当前版本    "+c.Current+"    ·    候选版本    "+DriverPolicy.Val(c.Target));
                 ui.Note("驱动日期    "+DriverPolicy.Date(o.Date)+"    ·    最大下载量    "+(o.Bytes>0?Format.Size(o.Bytes):"未知"));
                 ui.Note(c.Info,true);
+                ui.Note(c.Recommendation);
                 ui.Note("候选版本可能取自更新标题。驱动安装可能需要重启或短暂中断显示、声音或网络。");
                 if(row.Selectable)ui.Button(row.Selected?"取消勾选":"勾选此项","Main",delegate{row.Selected=!row.Selected;ui.Dialog.DialogResult=false;});
             }

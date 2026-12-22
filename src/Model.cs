@@ -11,6 +11,7 @@ namespace QingJian
     {
         public int MinAgeDays = 7;
         public bool DeepRegistry = false;
+        public bool FullMatch;
         public string Folder = null;
         public string[] DriveRoots = null;
         public bool Duplicates = true;
@@ -137,7 +138,7 @@ namespace QingJian
         }
     }
 
-    internal sealed class ScanContext : ScanControl
+    internal sealed partial class ScanContext : ScanControl
     {
         internal KeyUsageInventory OriginApps;
         public readonly Options Options;
@@ -203,8 +204,10 @@ namespace QingJian
         {
             try
             {
+                BeginFileIndex();
                 if (Options.Junk) RunPart("检查垃圾文件", FileScanner.Scan);
                 if (Options.Junk) RunPart("检查应用与开发工具缓存", AppCacheScanner.Scan);
+                FinishFileIndex();
                 if (Options.Junk && Options.MultiDrive)
                     RunPart("检查各盘临时目录", delegate(ScanContext c) { DriveJunkScanner.Scan(c, Options.DriveRoots); });
                 if (Options.Leftover) RunPart("查找卸载残留", LeftoverScanner.Scan);

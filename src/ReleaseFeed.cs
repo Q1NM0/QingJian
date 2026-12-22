@@ -74,7 +74,7 @@ namespace QingJian
             }
             return feed;
         }
-        static HttpClient Client(long limit)
+        internal static HttpClient Client(long limit)
         {
             var client=new HttpClient(new HttpClientHandler{AllowAutoRedirect=false,UseCookies=false,UseDefaultCredentials=false,
                 SslProtocols=System.Security.Authentication.SslProtocols.Tls12})

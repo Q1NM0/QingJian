@@ -107,13 +107,20 @@ namespace QingJian
                 return true;
             });
             bool clicked=false;
-            Visit(desktop,()=>desktop.ShowRemnants(inspect),page=>{
+            Visit(desktop,()=>desktop.ShowRemnants((a,t)=>{
+                var view=inspect(a,t);
+                new AppLinks(a,view,new[]{program},t).Start("服务","TestService",Path.Combine(a.Location,"editor.exe"));
+                return view;
+            }),page=>{
                 if(!clicked){Hit(page,"复查残留");clicked=true;return false;}
                 if(!Control(page,"加入保护").IsEnabled)return false;
                 var list=Find<ListBox>(page).First(v=>!(v is ListView));
+                list.SelectedItem=list.Items.Cast<AppRemnant>().Single(v=>v.ReadOnly);
+                Check(!Control(page,"加入保护").IsEnabled && !Control(page,"定位").IsEnabled,"cross-references are read-only");
+                Check(Find<TextBox>(page).Any(b=>b.Text.Contains("服务") && b.Text.Contains("目录匹配")),"match evidence");
                 list.SelectedItem=list.Items.Cast<AppRemnant>().Single(v=>v.PathName==personal);
                 Hit(page,"加入保护");
-                Check(SafeStore.IsProtected(personal) && list.Items.Count==2,"protected");
+                Check(SafeStore.IsProtected(personal) && list.Items.Count==3,"protected");
                 Hit(page,"移除跟踪记录");
                 Check(UninstallTrace.Load().Count==0 && SafeStore.IsProtected(personal),"forget without unprotect");
                 return true;

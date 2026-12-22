@@ -14,12 +14,13 @@ namespace QingJian
             "Yandex Browser","QQ 浏览器","360 极速浏览器","Chrome Beta","Chrome Dev","Chrome Canary","Edge Beta","Edge Dev",
             "Edge Canary","Opera","Opera GX","LibreWolf","Waterfox","VS Code","VS Code Insiders","VSCodium","Cursor",
             "Windsurf","GitHub Desktop","Discord","Discord Canary","Discord PTB","Slack","Teams","Teams 新版",
+            "Zettlr","Todoist","Logseq","Typora","Joplin","MarkText","Insomnia","Mattermost","RocketChat","StandardNotes","SignalBeta",
             "微信","微信新版","QQ","Signal","Notion","Obsidian","Figma","Postman","Element","pip","npm","NuGet","Visual Studio"
         },StringComparer.Ordinal);
         static readonly string[] types={" 网页缓存"," 图形缓存"," JavaScript 代码缓存"," WebAssembly 代码缓存"," 代码缓存",
             " 着色器缓存"," 版本查询缓存"," 缺少正文的 HTTP 缓存元数据"," 临时缓存"," 包版本查询缓存"," 组件模型缓存"};
 
-        static string Product(string label)
+        internal static string Product(string label)
         {
             if(label.IndexOf("缓存",StringComparison.Ordinal)<0)return null;
             foreach(string suffix in types)

@@ -40,7 +40,7 @@ namespace QingJian
                 Dialog.Content = new Border { Background = Paint("#FFFFFF"), Padding = new Thickness(24,20,24,20), Child = frame, LayoutTransform=new ScaleTransform(scale,scale) };
                 var header=new DockPanel{Margin=new Thickness(0,0,0,14)};
                 var tool=app.catalog.FirstOrDefault(t=>t.Title==title);
-                string symbol=tool!=null?(string)tool.Button.Tag:
+                string symbol=tool!=null?tool.Icon:
                     title.Contains("更新")?"refresh":title.Contains("备份")?"restore":title.Contains("设置")?"grid":
                     title.Contains("清理") || title.Contains("删除") || title.Contains("保护")?"shield":"report";
                 header.Children.Add(new System.Windows.Shapes.Path{
@@ -141,11 +141,16 @@ namespace QingJian
             var deep = new CheckBox { IsChecked = opt.DeepRegistry, Content = "深入检查 Microsoft 的部分应用分支", Padding = new Thickness(7,0,0,0),
                 Style = (Style)win.FindResource("Check"), Margin = new Thickness(0,6,0,9) };
             ui.Add(deep);
+            var complete=new CheckBox{IsChecked=opt.FullMatch,Content="逐项重查文件，不复用增量索引",
+                Style=(Style)win.FindResource("Check"),Padding=new Thickness(7,0,0,0),Margin=new Thickness(0,4,0,8)};
+            ui.Add(complete);
+            ui.Note("默认复用未变化的非候选项，最多连续 4 次或 7 天。所有清理候选仍会重新核实。");
             ui.Note("额外发现的空项仅供查看。设置在下一次扫描时生效，关闭程序后重置。");
             ui.Cancel("取消");
             ui.Button("应用设置", "Main", delegate { ui.Dialog.DialogResult = true; });
             if (ui.Show())
             {
+                opt.FullMatch=complete.IsChecked==true;
                 opt.MinAgeDays = days[select.SelectedIndex]; opt.DeepRegistry = deep.IsChecked == true; ReadScope();
             }
         }
@@ -154,6 +159,7 @@ namespace QingJian
         {
             var ui = new Sheet(this, "项目详情", 595);
             ui.Note(f.Type + "    ·    " + f.Badge, true);
+            ui.Note(CleanupPlan.Safety(f),true);
             ui.Readable(f.Path);
             bool trace=false;
             if(f.Category==Category.EmptyKey && EmptyKeyScanner.IsApplicationPath(f.Path))
@@ -296,6 +302,8 @@ namespace QingJian
                 if (ctx.Operations.Count > 300) ui.Note("这里只显示前 300 条，导出报告可查看完整操作记录。");
             }
             ui.Note("检查时跳过  ·  " + ctx.Skipped.ToString("N0") + " 处", true);
+            if(ctx.ReusedFiles>0)ui.Note("已核对元数据并复用 "+ctx.ReusedFiles.ToString("N0")+" 条未变化的非候选文件记录。");
+            AddSkipReview(ui,ctx);
             if (ctx.Skips.Count > 0) ui.Readable(String.Join("\r\n\r\n", ctx.Skips.Take(300)), 210);
             else ui.Note("没有记录到访问失败。");
             if (ctx.Skipped > 300) ui.Note("这里只显示前 300 条，导出报告最多保留 2,000 条跳过明细。");
