@@ -73,15 +73,21 @@ namespace QingJian
         }
         static Desktop Open(Application app)
         {
-            using(var form=new LightHome(app))
-            {
-                Place(form);form.Show();Pump();
-                ((Forms.Button)form.Controls["ModeSwitch"]).PerformClick();Pump();
-                var d=form.Full;
-                Check(d!=null && !d.CanReturn(),"tools visible");
-                Toggle(d);
-                return d;
-            }
+            // SimulateReturn bypasses the normal four-second delay. Wait for the same
+            // first-frame event that arms the real timer before simulating a handoff.
+            bool rendered=false;
+            var d=new Desktop();
+            var w=d.win;
+            w.WindowStartupLocation=WindowStartupLocation.Manual;
+            w.ShowActivated=false;w.ShowInTaskbar=false;w.WindowState=WindowState.Normal;
+            w.Left=w.Top=-16000;
+            app.MainWindow=w;
+            d.FromHome("ModeSwitch",null,null,null);
+            w.ContentRendered+=delegate{rendered=true;};
+            w.Show();Until(()=>rendered);
+            Check(!d.CanReturn() && d.Get<FrameworkElement>("ProTools").IsVisible,"tools visible");
+            Toggle(d);
+            return d;
         }
         static void Child(Application app,string[] args)
         {
@@ -122,6 +128,7 @@ namespace QingJian
                     SafeStore.TestRoot=Directory.CreateDirectory(Path.Combine(Path.GetDirectoryName(typeof(Desktop).Assembly.Location),
                         "return-test-"+Guid.NewGuid().ToString("N"))).FullName;
                     Environment.SetEnvironmentVariable(Root,SafeStore.TestRoot);
+                    SafeStore.Write(DisplaySettings.ToolsFile,"off"); // Exercise full-window handoff.
                     SafeStore.Write("runtime-31.txt","0");
                     SafeStore.Write("check-31.txt",new CheckReport{Missing=0,Free=42,Memory=25,Events=1,PowerEvents=1}.SaveText());
                 }

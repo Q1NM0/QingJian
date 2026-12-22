@@ -17,6 +17,8 @@ namespace QingJian
     {
         internal const string RenderFile="render-342.txt";
         internal const string LightFile="light-home-343.txt";
+        internal const string ToolsFile="light-tools-345.txt";
+        internal static bool ToolsEnabled { get { return SafeStore.Read(ToolsFile).Trim()!="off"; } }
         internal const string ReturnFile="return-home-344.txt";
         internal static bool ReturnEnabled { get { return SafeStore.Read(ReturnFile).Trim()!="off"; } }
         internal static bool LightEnabled { get { return SafeStore.Read(LightFile).Trim()!="off"; } }
@@ -174,7 +176,10 @@ namespace QingJian
             ui.Note("用 CPU 绘制，省去整页淡入。如果滚动或缩放不流畅，可取消勾选，恢复系统默认绘制。");
             bool fastHome=DisplaySettings.LightEnabled;
             var light=check("轻量首页（重新打开轻检后生效）",fastHome);
-            ui.Note("先显示评分和常用工具，首次点击功能时再加载完整界面。需开启省内存绘制。使用托盘、主动提醒或自定义常用工具时直接打开完整首页。");
+            ui.Note("先显示评分和常用工具。需开启省内存绘制。使用托盘、主动提醒或自定义常用工具时直接打开完整首页。");
+            bool lightTools=DisplaySettings.ToolsEnabled;
+            var toolMode=check("轻量工具（重新打开轻检后生效）",lightTools);
+            ui.Note("从轻量首页直接浏览和搜索工具，查看磁盘空间、空间趋势和清理记录。扫描和恢复等操作仍会加载完整界面。");
             bool release=DisplaySettings.ReturnEnabled;
             var back=check("返回轻量首页后释放内存",release);
             ui.Note("在首页停留 4 秒后生效，再次打开工具时需重新加载。频繁切换工具时可关闭。");
@@ -210,6 +215,8 @@ namespace QingJian
                     SafeStore.Write(DisplaySettings.LightFile,light.IsChecked==true?"on":"off");
                 if((back.IsChecked==true)!=release)
                     SafeStore.Write(DisplaySettings.ReturnFile,back.IsChecked==true?"on":"off");
+                if((toolMode.IsChecked==true)!=lightTools)
+                    SafeStore.Write(DisplaySettings.ToolsFile,toolMode.IsChecked==true?"on":"off");
                 ScanControl.SaveMode(scanMode.SelectedIndex);
                 SafeStore.Write("runtime-31.txt",runtime.SelectedIndex.ToString());
                 activeMode=runtime.SelectedIndex;
@@ -316,7 +323,7 @@ namespace QingJian
         {
             try
             {
-                var trayIcon=new Forms.NotifyIcon{Text="轻检 3.4.4",Icon=System.Drawing.Icon.ExtractAssociatedIcon(Assembly.GetExecutingAssembly().Location)};
+                var trayIcon=new Forms.NotifyIcon{Text="轻检 3.4.5",Icon=System.Drawing.Icon.ExtractAssociatedIcon(Assembly.GetExecutingAssembly().Location)};
                 notification=trayIcon;
                 trayIcon.ContextMenu=new Forms.ContextMenu();
                 trayIcon.ContextMenu.MenuItems.Add("打开轻检",delegate{ShowDesktop();});

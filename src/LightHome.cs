@@ -133,14 +133,15 @@ namespace QingJian
         void ShowOffer()
         {
             // Child focus can persist on another desktop. Do not interrupt the foreground app.
-            if(offer && !IsDisposed && Visible && WindowState!=FormWindowState.Minimized && GetForegroundWindow()==Handle)
+            if(offer && !modalTool && !IsDisposed && Visible && WindowState!=FormWindowState.Minimized && GetForegroundWindow()==Handle)
                 Open("Update");
         }
         void KeyMessage(ref MSG message,ref bool handled)
         {
             if(handled || message.message!=0x100 || switching || !ContainsFocus)return;
             var key=(Keys)(int)message.wParam;
-            if(key==Keys.K && ModifierKeys==Keys.Control){handled=true;Open("Search");}
+            if(key==Keys.Escape && InLibrary){handled=true;ToggleLibrary();}
+            else if(key==Keys.K && ModifierKeys==Keys.Control){handled=true;Open("Search");}
             else if(key==Keys.Tab){
                 handled=true;SelectNextControl(ActiveControl,(ModifierKeys&Keys.Shift)==0,true,true,true);
             }
@@ -152,12 +153,13 @@ namespace QingJian
         {
             if(app.Dispatcher.HasShutdownStarted)return;
             app.Dispatcher.BeginInvoke(new Action(delegate{
-                if(!IsDisposed && !switching && dark!=Desktop.PreferredNight())Palette();
+                if(!IsDisposed && !switching && dark!=Desktop.PreferredNight()){Palette();if(InLibrary)library.RefreshView();}
             }));
         }
         void Open(string command)
         {
-            if(switching || IsDisposed)return;
+            if(switching || IsDisposed || modalTool)return;
+            if(UseLightTool(ref command))return;
             switching=true;
             try{
                 UseWaitCursor=true;
@@ -176,7 +178,7 @@ namespace QingJian
                 window.ShowInTaskbar=ShowInTaskbar;
                 window.ShowActivated=ShowInTaskbar;
                 app.MainWindow=window;
-                desktop.FromHome(command,sample,Feed,cancel);
+                desktop.FromHome(command,sample,Feed,cancel,InLibrary);
                 window.Show();
                 Full=desktop;
                 cancel=null;

@@ -11,7 +11,7 @@ namespace QingJian
 {
     internal sealed partial class Desktop
     {
-        const string StarsFile="favorites-33.txt",RecentFile="recent-tools-33.txt";
+        internal const string StarsFile="favorites-33.txt",RecentFile="recent-tools-33.txt";
         readonly List<string> stars=new List<string>(),recent=new List<string>();
 
         void LoadLibrary()
@@ -19,7 +19,12 @@ namespace QingJian
             stars.Clear();recent.Clear();
             var known=new HashSet<string>(catalog.Select(t=>t.Id));
             stars.AddRange(SafeStore.Read(StarsFile).Split('|').Where(known.Contains).Distinct());
-            recent.AddRange(SafeStore.Read(RecentFile).Split('|').Where(known.Contains).Distinct().Take(9));
+            recent.AddRange(ReadRecent(catalog));
+        }
+        internal static List<string> ReadRecent(IEnumerable<ToolEntry> entries)
+        {
+            var known=new HashSet<string>(entries.Select(t=>t.Id));
+            return SafeStore.Read(RecentFile).Split('|').Where(known.Contains).Distinct().Take(9).ToList();
         }
         void InitLibraryActions()
         {
@@ -28,16 +33,20 @@ namespace QingJian
                 catch(Exception e){Tell("没有清除最近使用记录。\n"+e.Message);}
             });
         }
-        void OpenEntry(ToolEntry entry)
+        internal static void RememberTool(List<string> recent,string id)
         {
-            if(entry.Id!=null && recent.FirstOrDefault()!=entry.Id)
+            if(id!=null && recent.FirstOrDefault()!=id)
             {
-                recent.Remove(entry.Id);recent.Insert(0,entry.Id);
+                recent.Remove(id);recent.Insert(0,id);
                 if(recent.Count>9)recent.RemoveAt(9);
                 // Convenience history must never block a tool or record user input.
                 try{SafeStore.Write(RecentFile,String.Join("|",recent));}catch{}
             }
-            entry.Run();
+        }
+        void OpenEntry(ToolEntry entry)
+        {
+            RememberTool(recent,entry.Id);
+            entry.Run(this);
             if(toolsOpen && groups[toolGroup]=="最近使用")RenderShelf();
         }
         IEnumerable<ToolEntry> LibraryItems()

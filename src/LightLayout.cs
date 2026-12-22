@@ -100,6 +100,7 @@ namespace QingJian
             Controls["About"].Bounds=Box(right-228,13,80,38);
             Controls["ModeSwitch"].Bounds=Box(right-346,13,110,38);
             Controls["DiskNotice"].Bounds=Box(right-526,13,180,38);
+            if(InLibrary)LayoutLibrary();
             glow=Box(cx-380,y+ring/2-165,760,330);
             Controls["ScoreDetails"].Bounds=Box(cx-ring/2,y,ring,ring);
             y+=ring+10;
@@ -126,12 +127,12 @@ namespace QingJian
         protected override void OnPaint(PaintEventArgs e)
         {
             if(scale<=0)return;
-            if(!sizing && e.ClipRectangle.IntersectsWith(glow))HomePaint.Glow(e.Graphics,glow,accent,dark);
+            if(!InLibrary && !sizing && e.ClipRectangle.IntersectsWith(glow))HomePaint.Glow(e.Graphics,glow,accent,dark);
             if(e.ClipRectangle.IntersectsWith(brand))PaintPart(e.Graphics,brand,"Brand","轻检");
-            if(e.ClipRectangle.IntersectsWith(hint))PaintPart(e.Graphics,hint,"CheckHint",hintText);
+            if(!InLibrary && e.ClipRectangle.IntersectsWith(hint))PaintPart(e.Graphics,hint,"CheckHint",hintText);
             using(var brush=new SolidBrush(dark?Color.FromArgb(56,77,90):Color.FromArgb(223,231,235))){
                 e.Graphics.FillRectangle(brush,divider);
-                if(display.Compact)e.Graphics.FillRectangle(brush,strip);
+                if(!InLibrary && display.Compact)e.Graphics.FillRectangle(brush,strip);
             }
             base.OnPaint(e);
         }

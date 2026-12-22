@@ -21,7 +21,7 @@ namespace QingJian
         {
             return new Pen(ink,width){StartCap=LineCap.Round,EndCap=LineCap.Round,LineJoin=LineJoin.Round};
         }
-        static void Surface(Graphics g, RectangleF r, float radius, Color fill, Color outline, float width)
+        internal static void Surface(Graphics g, RectangleF r, float radius, Color fill, Color outline, float width)
         {
             float d=Math.Min(2*radius,Math.Min(r.Width,r.Height));
             if(d<=0)return;
@@ -83,7 +83,7 @@ namespace QingJian
             for(int i=0;i<points.Length;i++)points[i]=new PointF(xy[2*i],xy[2*i+1]);
             g.DrawLines(pen,points);
         }
-        static void Icon(Graphics g,string id,float x,float y,float scale,Color color)
+        internal static void Icon(Graphics g,string id,float x,float y,float scale,Color color)
         {
             var state=g.Save();
             try{
@@ -101,7 +101,7 @@ namespace QingJian
                     case "CaptionMax":p.Width=1.2f;g.DrawRectangle(p,7,7,10,10);break;
                     case "CaptionRestore":p.Width=1.2f;Lines(g,p,9,8,9,7,17,7,17,15,16,15);g.DrawRectangle(p,7,9,8,8);break;
                     case "CaptionMin":p.Width=1.2f;g.DrawLine(p,6,12,18,12);break;
-                    case "ModeSwitch":p.Width=1.6f;g.DrawRectangle(p,4,4,6,6);g.DrawRectangle(p,14,4,6,6);g.DrawRectangle(p,4,14,6,6);g.DrawRectangle(p,14,14,6,6);break;
+                    case "grid":case "ModeSwitch":p.Width=1.6f;g.DrawRectangle(p,4,4,6,6);g.DrawRectangle(p,14,4,6,6);g.DrawRectangle(p,4,14,6,6);g.DrawRectangle(p,14,14,6,6);break;
                     case "About":p.Width=1.6f;g.DrawLine(p,4,8,8,8);g.DrawLine(p,12,8,20,8);g.DrawLine(p,4,16,12,16);g.DrawLine(p,16,16,20,16);g.DrawEllipse(p,8,6,4,4);g.DrawEllipse(p,12,14,4,4);break;
                     case "Health":
                         for(int i=0;i<4;i++){
@@ -115,6 +115,29 @@ namespace QingJian
                         g.DrawRectangle(p,5,5,14,14);g.DrawRectangle(p,9,9,6,6);
                         for(int i=9;i<=15;i+=6){g.DrawLine(p,i,2,i,5);g.DrawLine(p,i,19,i,22);g.DrawLine(p,2,i,5,i);g.DrawLine(p,19,i,22,i);}break;
                     case "restore":Lines(g,p,3,4,3,10,9,10);g.DrawArc(p,3,3,18,18,193,305);Lines(g,p,12,7,12,12,15,14);break;
+                    case "map":g.DrawRectangle(p,3,4,18,16);g.DrawLine(p,11,4,11,20);g.DrawLine(p,11,12,21,12);g.DrawLine(p,16,12,16,20);break;
+                    case "clock":g.DrawEllipse(p,3,3,18,18);Lines(g,p,12,7,12,12,16,14);break;
+                    case "down":Lines(g,p,7,10,12,15,17,10);g.DrawLine(p,12,3,12,15);Lines(g,p,4,15,4,20,20,20,20,15);break;
+                    case "share":Lines(g,p,7,8,12,3,17,8);g.DrawLine(p,12,3,12,16);Lines(g,p,4,13,4,21,20,21,20,13);break;
+                    case "copy":Lines(g,p,4,15,4,3,15,3);g.DrawRectangle(p,9,8,11,13);break;
+                    case "chart":Lines(g,p,3,4,3,20,21,20);Lines(g,p,7,15,11,10,15,13,21,6);break;
+                    case "folder":Lines(g,p,3,5,10,5,13,8,21,8,21,19,3,19,3,5);g.DrawLine(p,3,10,21,10);break;
+                    case "box":g.DrawRectangle(p,3,4,18,5);Lines(g,p,5,9,5,20,19,20,19,9);g.DrawLine(p,10,13,14,13);break;
+                    case "move":Lines(g,p,5,8,20,8,16,4);Lines(g,p,20,16,4,16,8,20);break;
+                    case "screen":g.DrawRectangle(p,3,4,18,13);g.DrawLine(p,12,17,12,21);g.DrawLine(p,8,21,16,21);break;
+                    case "power":g.DrawLine(p,12,2,12,11);g.DrawArc(p,4,4,16,16,-50,280);break;
+                    case "refresh":Lines(g,p,3,5,3,10,8,10);Lines(g,p,21,19,21,14,16,14);
+                        g.DrawArc(p,3,3,18,18,195,140);g.DrawArc(p,3,3,18,18,15,140);break;
+                    case "chat":Lines(g,p,3,5,21,5,21,17,11,17,6,21,6,17,3,17,3,5);
+                        for(int i=8;i<=16;i+=4)g.DrawLine(p,i,11,i+.1f,11);break;
+                    case "shield":Lines(g,p,12,3,20,6,20,11);
+                        g.DrawBezier(p,20,11,20,16,16,19,12,21);g.DrawBezier(p,12,21,8,19,4,16,4,11);
+                        Lines(g,p,4,11,4,6,12,3);Lines(g,p,8,11,11,14,16,9);break;
+                    case "network":g.DrawArc(p,0,5,24,24,220,100);g.DrawArc(p,4,10,16,16,220,100);
+                        g.DrawArc(p,8,15,8,8,220,100);g.DrawLine(p,12,20,12.1f,20);break;
+                    case "game":g.DrawBezier(p,6,7,3,7,0,22,5,18);Lines(g,p,5,18,8,15,16,15,19,18);
+                        g.DrawBezier(p,19,18,24,22,21,7,18,7);g.DrawLine(p,6,7,18,7);
+                        g.DrawLine(p,6,11,10,11);g.DrawLine(p,8,9,8,13);g.DrawLine(p,16,11,16.3f,11);break;
                     default:Lines(g,p,5,3,15,3,19,7,19,21,5,21,5,3);g.DrawLine(p,9,10,15,10);g.DrawLine(p,9,14,15,14);break;
                     }
                 }

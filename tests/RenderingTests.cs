@@ -44,6 +44,9 @@ namespace QingJian
                     var box=Tree<CheckBox>(w).Single(x=>x.Content.ToString().Contains("省内存绘制"));
                     var light=Tree<CheckBox>(w).Single(x=>x.Content.ToString().StartsWith("轻量首页"));
                     var back=Tree<CheckBox>(w).Single(x=>x.Content.ToString().Contains("释放内存"));
+                    var tools=Tree<CheckBox>(w).Single(x=>x.Content.ToString().StartsWith("轻量工具"));
+                    Check(tools.IsChecked==prior && tools.IsEnabled,"light tools preference");
+                    tools.IsChecked=!prior;
                     Check(back.IsChecked==prior && back.IsEnabled,"return home preference");
                     back.IsChecked=!prior;
                     Check(light.IsChecked==prior && light.IsEnabled,"light home preference");
@@ -60,6 +63,7 @@ namespace QingJian
             Check(visited,"dialog closed");
             Check(DisplaySettings.LightEnabled==(save?!prior:prior),"light home save or cancel");
             Check(DisplaySettings.ReturnEnabled==(save?!prior:prior),"release on return save or cancel");
+            Check(DisplaySettings.ToolsEnabled==(save?!prior:prior),"tools save or cancel");
         }
         [STAThread] static int Main()
         {

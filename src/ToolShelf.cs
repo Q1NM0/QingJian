@@ -15,7 +15,8 @@ namespace QingJian
         {
             internal string Id,Title,Detail,Group,Keys,Icon;
             internal Button Button;
-            internal Action Run;
+            internal Action<Desktop> Run;
+            internal string Command;
             public override string ToString(){return Group+"     /     "+Title;}
             internal bool Match(string text)
             {
@@ -24,13 +25,13 @@ namespace QingJian
             }
         }
         readonly List<ToolEntry> catalog=new List<ToolEntry>();
-        readonly string[] groups={"清理","文件","应用","硬件","系统","更新","收藏","最近使用"};
+        internal static readonly string[] groups={"清理","文件","应用","硬件","系统","更新","收藏","最近使用"};
         static readonly string[] usual={"CleanHome","Disks","DriveUpdates","Snapshots"};
         readonly List<string> shelf=new List<string>();
         internal int toolGroup;
-        void RegisterTool(string id,string title,string detail,string group,string icon,Action run,string keys="")
+        static void RegisterTool(List<ToolEntry> tools,string id,string title,string detail,string group,string icon,Action<Desktop> run,string keys="")
         {
-            catalog.Add(new ToolEntry{Id=id,Title=title,Detail=detail,Group=group,Run=run,Keys=keys,Icon=icon});
+            tools.Add(new ToolEntry{Id=id,Title=title,Detail=detail,Group=group,Run=run,Keys=keys,Icon=icon});
         }
         void EnsureTile(ToolEntry entry)
         {
@@ -44,54 +45,60 @@ namespace QingJian
             AllowMove(button,id);
             button.Click+=delegate{OpenEntry(entry);};
         }
+        internal static List<ToolEntry> ToolCatalog()
+        {
+            var entries=new List<ToolEntry>();
+            RegisterTool(entries,"CleanHome","垃圾清理","临时文件、注册表和残留","清理","broom",d=>{d.Overview(false);d.ToHome();},"垃圾与注册表 空项");
+            RegisterTool(entries,"Slim","系统盘瘦身","找出系统盘的大文件","清理","drive",d=>d.SlimPage(),"C盘 c 盘");
+            RegisterTool(entries,"GameCache","游戏缓存","检查 Steam 和 Epic 缓存","清理","game",d=>d.GameCachePage());
+            RegisterTool(entries,"Special","专项清理","聊天、游戏与应用缓存","清理","chat",d=>d.SpecialPage(),"微信 QQ");
+            RegisterTool(entries,"SystemClean","Windows 清理","打开系统清理工具","清理","grid",d=>d.Toolbox(),"回收站");
+            RegisterTool(entries,"Protections","保护名单","管理保留和忽略的项目","清理","shield",d=>d.ProtectionPage());
+            RegisterTool(entries,"History","清理记录","查看历史操作","清理","clock",d=>d.HistoryPage());
+            RegisterTool(entries,"Disks","磁盘空间","各盘可用空间、趋势和占用排行","文件","drive",d=>d.DiskPage(),"空间趋势 容量");
+            RegisterTool(entries,"DiskTrend","空间趋势","查看可用空间的历史变化","文件","chart",d=>d.TrendPage(),"剩余空间");
+            RegisterTool(entries,"MapView","磁盘地图","按面积查看文件夹大小","文件","map",d=>d.MapPage(),"磁盘空间分析 占用");
+            RegisterTool(entries,"Downloads","下载整理","查看安装包、压缩包和重复项","文件","down",d=>d.DownloadsPage());
+            RegisterTool(entries,"Dup","重复文件","核对后保留需要的副本","文件","copy",d=>d.DuplicatePage());
+            RegisterTool(entries,"Growth","空间变化","查看最近增长的目录","文件","chart",d=>d.GrowthPage());
+            RegisterTool(entries,"Space","占用排行","逐层查看文件夹占用","文件","folder",d=>d.SpacePage(),"磁盘空间分析");
+            RegisterTool(entries,"MoveFile","大文件搬迁","选定文件，复制并校验","文件","move",d=>d.MovePage(),"迁移");
+            RegisterTool(entries,"Vault","文件隔离区","还原或清理隔离副本","文件","box",d=>d.VaultPage());
+            RegisterTool(entries,"Apps","软件管理","卸载软件，跟踪残留","应用","grid",d=>d.AppsPage());
+            RegisterTool(entries,"MoveApp","软件搬家","用系统工具迁移支持的应用","应用","move",d=>d.AppMovePage(),"C盘 D盘");
+            RegisterTool(entries,"Remnant","卸载残留","复查已卸载软件的配置目录","应用","folder",d=>d.RemnantsPage());
+            RegisterTool(entries,"SoftUpdate","软件更新","查询可升级的应用","应用","refresh",d=>d.SoftwareUpdatesPage(),"WinGet");
+            RegisterTool(entries,"Startup","开机启动项","查看和管理自启动应用","应用","power",d=>d.StartupPage());
+            RegisterTool(entries,"OwnUsage","轻检自身占用","核对程序、缓存和备份","应用","box",d=>d.UsagePage());
+            RegisterTool(entries,"OwnCaches","轻检缓存管理","扫描索引与过期备份","应用","clock",d=>d.ManageIndexes(),"自动整理");
+            RegisterTool(entries,"DriveUpdates","驱动更新","查看设备和可用驱动","硬件","chip",d=>d.OpenDriverPage(false),"显卡");
+            RegisterTool(entries,"Hardware","硬件信息","查看整机配置","硬件","screen",d=>d.HardwarePage(),"CPU GPU 内存 显卡");
+            RegisterTool(entries,"DriveHealth","硬盘健康","查看硬盘状态和警告","硬件","drive",d=>d.DiskHealthPage(),"SMART 写入量 SSD 寿命");
+            RegisterTool(entries,"BatteryTool","电池健康","查看容量和损耗","硬件","power",d=>d.BatteryPage());
+            RegisterTool(entries,"DriveBackup","驱动备份","备份和恢复第三方驱动","硬件","copy",d=>d.DriverTools());
+            RegisterTool(entries,"Performance","实时性能","观察设备负载","硬件","chart",d=>d.PerformancePage());
+            RegisterTool(entries,"Snapshots","备份与恢复","撤销清理，查看备份","系统","restore",d=>d.RecoveryCenter(),"还原 注册表 快照与恢复");
+            RegisterTool(entries,"Report31","诊断报告","导出不含个人路径的摘要","系统","report",d=>d.DiagnosticPage(),"分享 隐私 体检 评分");
+            RegisterTool(entries,"MaintenanceHubBtn","电脑维护","网络、电池和系统还原点","系统","screen",d=>d.MaintenanceHub());
+            RegisterTool(entries,"SelfCheck","轻检自检","核对程序与偏好设置","系统","shield",d=>d.SelfCheckPage(),"修复 配置损坏");
+            RegisterTool(entries,"Schedule","定时体检","设置或关闭自动体检","系统","clock",d=>d.Schedules());
+            RegisterTool(entries,"Diagnostics","系统诊断","查看系统异常与事件","系统","chart",d=>d.DiagnosticsPage(),"错误 开机耗时 启动变慢");
+            RegisterTool(entries,"Crashes31","蓝屏分析","查看近期崩溃记录","系统","screen",d=>d.CrashPage(),"异常关机 追溯");
+            RegisterTool(entries,"Network31","网络诊断","检查网络与 DNS","系统","network",d=>d.NetworkPage());
+            RegisterTool(entries,"Repair","系统修复","打开 Windows 修复工具","系统","shield",d=>d.RepairPage());
+            RegisterTool(entries,"Restore31","系统还原点","查看或通过系统创建还原点","系统","restore",d=>d.RestorePointsPage());
+            RegisterTool(entries,"Offline","离线更新","导入 .qjupdate 文件","更新","box",d=>d.OfflineUpdatePage());
+            RegisterTool(entries,"ShareSetup","分享安装包","保存已验证的原版安装包","更新","share",d=>d.ShareSetupPage());
+            RegisterTool(entries,"Versions","更新日志","查看轻检版本历史","更新","clock",d=>d.ReleaseHistoryPage());
+            RegisterTool(entries,"UpdateTools","更新管理","备用地址、缓存与回滚","更新","refresh",d=>d.UpdateToolsPage());
+            RegisterTool(entries,"RulesUpdate","清理规则更新","单独核对与更新应用规则","更新","shield",d=>d.RulesUpdatePage(),"签名 深度缓存");
+            RegisterTool(entries,"UpdateNetwork","更新连接诊断","检测更新站和下载连接","更新","network",d=>d.UpdateDiagnosticsPage());
+            RegisterTool(entries,"HelpFile","使用说明","查看当前版本的操作指南","更新","report",d=>d.Guide());
+            return entries;
+        }
         void BuildShelf()
         {
-            RegisterTool("CleanHome","垃圾清理","临时文件、注册表和残留","清理","broom",delegate{Overview(false);ToHome();},"垃圾与注册表 空项");
-            RegisterTool("Slim","系统盘瘦身","找出系统盘的大文件","清理","drive",SlimPage,"C盘 c 盘");
-            RegisterTool("GameCache","游戏缓存","检查 Steam 和 Epic 缓存","清理","game",GameCachePage);
-            RegisterTool("Special","专项清理","聊天、游戏与应用缓存","清理","chat",SpecialPage,"微信 QQ");
-            RegisterTool("SystemClean","Windows 清理","打开系统清理工具","清理","grid",Toolbox,"回收站");
-            RegisterTool("Protections","保护名单","管理保留和忽略的项目","清理","shield",ProtectionPage);
-            RegisterTool("History","清理记录","查看历史操作","清理","clock",HistoryPage);
-            RegisterTool("Disks","磁盘空间","各盘可用空间、趋势和占用排行","文件","drive",DiskPage,"空间趋势 容量");
-            RegisterTool("DiskTrend","空间趋势","查看可用空间的历史变化","文件","chart",TrendPage,"剩余空间");
-            RegisterTool("MapView","磁盘地图","按面积查看文件夹大小","文件","map",MapPage,"磁盘空间分析 占用");
-            RegisterTool("Downloads","下载整理","查看安装包、压缩包和重复项","文件","down",DownloadsPage);
-            RegisterTool("Dup","重复文件","核对后保留需要的副本","文件","copy",DuplicatePage);
-            RegisterTool("Growth","空间变化","查看最近增长的目录","文件","chart",GrowthPage);
-            RegisterTool("Space","占用排行","逐层查看文件夹占用","文件","folder",SpacePage,"磁盘空间分析");
-            RegisterTool("MoveFile","大文件搬迁","选定文件，复制并校验","文件","move",MovePage,"迁移");
-            RegisterTool("Vault","文件隔离区","还原或清理隔离副本","文件","box",VaultPage);
-            RegisterTool("Apps","软件管理","卸载软件，跟踪残留","应用","grid",AppsPage);
-            RegisterTool("MoveApp","软件搬家","用系统工具迁移支持的应用","应用","move",AppMovePage,"C盘 D盘");
-            RegisterTool("Remnant","卸载残留","复查已卸载软件的配置目录","应用","folder",RemnantsPage);
-            RegisterTool("SoftUpdate","软件更新","查询可升级的应用","应用","refresh",SoftwareUpdatesPage,"WinGet");
-            RegisterTool("Startup","开机启动项","查看和管理自启动应用","应用","power",StartupPage);
-            RegisterTool("OwnUsage","轻检自身占用","核对程序、缓存和备份","应用","box",UsagePage);
-            RegisterTool("OwnCaches","轻检缓存管理","扫描索引与过期备份","应用","clock",ManageIndexes,"自动整理");
-            RegisterTool("DriveUpdates","驱动更新","查看设备和可用驱动","硬件","chip",delegate{OpenDriverPage(false);},"显卡");
-            RegisterTool("Hardware","硬件信息","查看整机配置","硬件","screen",HardwarePage,"CPU GPU 内存 显卡");
-            RegisterTool("DriveHealth","硬盘健康","查看硬盘状态和警告","硬件","drive",DiskHealthPage,"SMART 写入量 SSD 寿命");
-            RegisterTool("BatteryTool","电池健康","查看容量和损耗","硬件","power",BatteryPage);
-            RegisterTool("DriveBackup","驱动备份","备份和恢复第三方驱动","硬件","copy",DriverTools);
-            RegisterTool("Performance","实时性能","观察设备负载","硬件","chart",PerformancePage);
-            RegisterTool("Snapshots","备份与恢复","撤销清理，查看备份","系统","restore",RecoveryCenter,"还原 注册表 快照与恢复");
-            RegisterTool("Report31","诊断报告","导出不含个人路径的摘要","系统","report",DiagnosticPage,"分享 隐私 体检 评分");
-            RegisterTool("MaintenanceHubBtn","电脑维护","网络、电池和系统还原点","系统","screen",MaintenanceHub);
-            RegisterTool("SelfCheck","轻检自检","核对程序与偏好设置","系统","shield",SelfCheckPage,"修复 配置损坏");
-            RegisterTool("Schedule","定时体检","设置或关闭自动体检","系统","clock",Schedules);
-            RegisterTool("Diagnostics","系统诊断","查看系统异常与事件","系统","chart",DiagnosticsPage,"错误 开机耗时 启动变慢");
-            RegisterTool("Crashes31","蓝屏分析","查看近期崩溃记录","系统","screen",CrashPage,"异常关机 追溯");
-            RegisterTool("Network31","网络诊断","检查网络与 DNS","系统","network",NetworkPage);
-            RegisterTool("Repair","系统修复","打开 Windows 修复工具","系统","shield",RepairPage);
-            RegisterTool("Restore31","系统还原点","查看或通过系统创建还原点","系统","restore",RestorePointsPage);
-            RegisterTool("Offline","离线更新","导入 .qjupdate 文件","更新","box",OfflineUpdatePage);
-            RegisterTool("ShareSetup","分享安装包","保存已验证的原版安装包","更新","share",ShareSetupPage);
-            RegisterTool("Versions","更新日志","查看轻检版本历史","更新","clock",ReleaseHistoryPage);
-            RegisterTool("UpdateTools","更新管理","备用地址、缓存与回滚","更新","refresh",UpdateToolsPage);
-            RegisterTool("RulesUpdate","清理规则更新","单独核对与更新应用规则","更新","shield",RulesUpdatePage,"签名 深度缓存");
-            RegisterTool("UpdateNetwork","更新连接诊断","检测更新站和下载连接","更新","network",UpdateDiagnosticsPage);
-            RegisterTool("HelpFile","使用说明","查看当前版本的操作指南","更新","report",Guide);
+            catalog.AddRange(ToolCatalog());
             LoadShelf();
             win.PreviewKeyDown+=delegate(object sender,KeyEventArgs e){
                 if(e.Key==Key.K && Keyboard.Modifiers==ModifierKeys.Control && !busy && !driverWorking && !reviewOnly && win.IsEnabled)
@@ -269,20 +276,24 @@ namespace QingJian
             try{SafeStore.Write("home-31.txt",String.Join("|",chosen));shelf.Clear();shelf.AddRange(chosen);RenderShelf();}
             catch(Exception ex){Tell("没有保存更改。\n"+ex.Message);}
         }
+        internal static ToolEntry[] HomeCommands()
+        {
+            return new[]{
+                new ToolEntry{Title="一键体检",Detail="检查本机并计算健康评分",Command="Health",Run=d=>d.Btn("Health").RaiseEvent(new RoutedEventArgs(Button.ClickEvent)),Group="首页"},
+                new ToolEntry{Title="全盘扫描",Detail="扫描所选固定盘",Command="DashFull",Run=d=>d.Btn("DashFull").RaiseEvent(new RoutedEventArgs(Button.ClickEvent)),Group="首页"},
+                new ToolEntry{Title="设置与更新",Detail="启动检查、核对版本",Command="About",Run=d=>d.AboutPage(),Group="首页"},
+                new ToolEntry{Title="显示与性能",Detail="轻量首页 轻量工具 返回首页 释放内存 省内存绘制 扫描模式 节能 极简运行 主题 颜色 提醒 字号 托盘",Command="Appearance",Run=d=>d.DisplayPage(),Group="首页"},
+                new ToolEntry{Title="数据存储位置",Detail="更换数据目录",Command="FolderSettings",Run=d=>d.DataFolderPage(),Group="首页"},
+                new ToolEntry{Title="检查更新",Detail="轻检在线升级",Command="QuickUpdate",Run=d=>d.UpdatePage(),Group="首页"},
+                new ToolEntry{Title="体检记录",Detail="查看最近体检结果",Command="LastHealth",Run=d=>d.HealthLog(),Group="首页",Keys="评分趋势 7天 30天"}};
+        }
         void SearchTools()
         {
             var ui=new Sheet(this,"搜索工具",585);
             var box=new TextBox{FontSize=16,Height=40,Padding=new Thickness(10,6,8,0),MaxLength=90};
             var list=new ListBox{Height=300,Margin=new Thickness(0,10,0,3),FontSize=14};
             ui.Add(box);ui.Add(list);var hint=ui.Note("");
-            var extra=new[]{
-                new ToolEntry{Title="一键体检",Detail="检查本机并计算健康评分",Run=()=>Btn("Health").RaiseEvent(new RoutedEventArgs(Button.ClickEvent)),Group="首页"},
-                new ToolEntry{Title="全盘扫描",Detail="扫描所选固定盘",Run=()=>Btn("DashFull").RaiseEvent(new RoutedEventArgs(Button.ClickEvent)),Group="首页"},
-                new ToolEntry{Title="设置与更新",Detail="启动检查、核对版本",Run=AboutPage,Group="首页"},
-                new ToolEntry{Title="显示与性能",Detail="轻量首页 返回首页 释放内存 省内存绘制 扫描模式 节能 极简运行 主题 颜色 提醒 字号 托盘",Run=DisplayPage,Group="首页"},
-                new ToolEntry{Title="数据存储位置",Detail="更换数据目录",Run=DataFolderPage,Group="首页"},
-                new ToolEntry{Title="检查更新",Detail="轻检在线升级",Run=UpdatePage,Group="首页"},
-                new ToolEntry{Title="体检记录",Detail="查看最近体检结果",Run=HealthLog,Group="首页",Keys="评分趋势 7天 30天"}};
+            var extra=HomeCommands();
             ui.Cancel();var start=ui.Button("打开","Main",delegate{if(list.SelectedItem!=null)ui.Dialog.DialogResult=true;});
             Action filter=delegate{
                 var results=catalog.Concat(extra).Where(t=>t.Match(box.Text)).OrderByDescending(t=>t.Title.StartsWith(box.Text,StringComparison.OrdinalIgnoreCase)).ToList();

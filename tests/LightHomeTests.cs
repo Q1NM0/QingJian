@@ -68,6 +68,7 @@ namespace QingJian
             var app=new Application{ShutdownMode=ShutdownMode.OnExplicitShutdown};
             try{
                 Flags();
+                SafeStore.Write(DisplaySettings.ToolsFile,"off"); // Opt out of the native tools page.
                 StartupTiming.Start();
                 SafeStore.Write("check-31.txt",new CheckReport{Missing=0,Free=42,Memory=25,Events=1,PowerEvents=1}.SaveText());
                 using(var form=Open(app))

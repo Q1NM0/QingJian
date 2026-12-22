@@ -120,6 +120,27 @@ namespace QingJian
             Check(enabled==feed.CanUpgrade && later==(!manual&&feed.CanUpgrade),"signed offer actions");
             d.win.Close();
         }
+        static void ReadyDuringSearch(ReleaseFeed completed)
+        {
+            int repeats=0,prompts=0;
+            var d=new Desktop();
+            d.win.WindowStartupLocation=WindowStartupLocation.Manual;
+            d.win.ShowActivated=false;d.win.ShowInTaskbar=false;d.win.Opacity=0;d.win.Left=d.win.Top=-17500;
+            d.CheckChannel=delegate{repeats++;return Task.FromResult(completed);};
+            d.FromHome("QuickUpdate",Task.FromResult(new List<Capacity>()),
+                Task.FromResult(completed),new CancellationTokenSource(),true);
+            var watcher=new DispatcherTimer{Interval=TimeSpan.FromMilliseconds(75)};
+            watcher.Tick+=delegate{
+                foreach(var dialog in d.win.OwnedWindows.OfType<Window>().Where(w=>w.IsVisible).ToArray()){
+                    prompts++;dialog.DialogResult=false;
+                }
+            };
+            watcher.Start();
+            try{
+                d.win.Show();Pump(600);
+                Check(prompts==1 && repeats==0,"search hands completed startup response to one manual update");
+            }finally{watcher.Stop();d.win.Close();}
+        }
         [STAThread] public static int Main(string[] args)
         {
             try
@@ -133,6 +154,7 @@ namespace QingJian
                 d=Open(delegate{Interlocked.Increment(ref calls);throw new IOException("disabled");});
                 Pump(250);Check(calls==1,"opt-out persisted");
                 ChangeSetting(d,true);d.win.Close();
+                ReadyDuringSearch(null);
                 var pending=new TaskCompletionSource<ReleaseFeed>();
                 var cancelled=new ManualResetEventSlim();
                 d=Open(t=>{Interlocked.Increment(ref calls);t.Register(()=>cancelled.Set());return pending.Task;});
@@ -142,6 +164,7 @@ namespace QingJian
                 if(args.Length==1)
                 {
                     var signed=ReleaseFeed.Parse(new Uri(ReleaseFeed.DefaultUrl),File.ReadAllText(args[0]));
+                    ReadyDuringSearch(signed);
                     CheckFeed(signed,false);
                     CheckFeed(signed,true);
                     Console.WriteLine("Tested signed feed {0}, client {1}, newer={2}, in {3}",signed.Version,ReleaseFeed.Current,signed.CanUpgrade,SafeStore.TestRoot);

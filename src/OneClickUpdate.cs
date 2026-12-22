@@ -243,7 +243,11 @@ namespace QingJian
                 {
                     // DNS, TLS and signature checks must never hold up the first window.
                     if(startupRequest==null)startupRequest=Task.Run(()=>CheckChannel(token),token);
-                    latest=await startupRequest;
+                    var request=startupRequest;
+                    // Let the user's command run first, even if the light window already received
+                    // a response. A manual update can take ownership during ContentRendered.
+                    await Task.Yield();
+                    latest=await request;
                     if(latest==null || !latest.CanUpgrade)return;
                     // Do not interrupt a scan, another dialog or a user working in another app.
                     while(startupRequest!=null && !token.IsCancellationRequested &&

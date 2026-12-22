@@ -68,6 +68,7 @@ namespace QingJian
             inspect(DisplaySettings.RenderFile,"界面绘制",x=>x=="software" || x=="system",true);
             inspect(DisplaySettings.LightFile,"轻量首页",x=>x=="on" || x=="off",true);
             inspect(DisplaySettings.ReturnFile,"返回轻量首页后释放内存",x=>x=="on" || x=="off",true);
+            inspect(DisplaySettings.ToolsFile,"轻量工具",x=>x=="on" || x=="off",true);
             inspect("startup-update.txt","启动更新",x=>x=="on" || x=="off",false);
             return issues;
         }

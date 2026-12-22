@@ -17,7 +17,8 @@ namespace QingJian
         internal static bool Enabled;
         static readonly HashSet<string> choices=new HashSet<string>(new[]{
             "runtime-31.txt","display-v3.txt","appearance.txt","accent-31.txt","home-31.txt","scan-mode.txt",
-            DisplaySettings.RenderFile,DisplaySettings.LightFile,DisplaySettings.ReturnFile,"theme-sync-34.txt","catalog-mode-34.txt","tool-order-34.txt","favorites-33.txt","recent-tools-33.txt",
+            DisplaySettings.RenderFile,DisplaySettings.LightFile,DisplaySettings.ReturnFile,DisplaySettings.ToolsFile,
+            "theme-sync-34.txt","catalog-mode-34.txt","tool-order-34.txt","favorites-33.txt","recent-tools-33.txt",
             "startup-update.txt","housekeeping-34.txt","file-index-34.dat","digest-v3.dat",CachePolicy.FileName
         });
         static readonly Dictionary<string,string> session=new Dictionary<string,string>();
@@ -101,7 +102,7 @@ namespace QingJian
         }
         bool starter;
         readonly List<string> order=new List<string>();
-        static readonly string[] guided={"CleanHome","Disks","DriveUpdates","Snapshots","Downloads","SelfCheck"};
+        internal static readonly string[] guided={"CleanHome","Disks","DriveUpdates","Snapshots","Downloads","SelfCheck"};
         void LoadOrder()
         {
             starter=SafeStore.Read("catalog-mode-34.txt")=="starter";
