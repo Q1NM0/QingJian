@@ -18,6 +18,10 @@ namespace QingJian
         internal static void Rendered(object sender,EventArgs args)
         {
             ((Window)sender).ContentRendered-=Rendered;
+            FirstPaint();
+        }
+        internal static void FirstPaint()
+        {
             if(!Elapsed.HasValue && started.HasValue)
                 Elapsed=Math.Max(0,(Stopwatch.GetTimestamp()-started.Value)*1000/Stopwatch.Frequency);
         }
@@ -40,7 +44,8 @@ namespace QingJian
     internal sealed class WindowPlacement
     {
         internal const string FileName="window-341.txt";
-        double x,y,width,height,left,top;
+        internal double x,y;
+        double width,height,left,top;
         internal bool Maximized;
         static double Fraction(double offset,double space)
         {return space<=0?.5:Math.Min(1,Math.Max(0,offset/space));}

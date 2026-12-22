@@ -58,9 +58,13 @@ namespace QingJian
         static Color Solid(Brush brush){return ((SolidColorBrush)brush).Color;}
         static Color Background(FrameworkElement field)
         {
+            // Sample the visible setting, including rows below the initial scroll viewport.
+            field.BringIntoView();Pump();
             var parent=(FrameworkElement)Window.GetWindow(field).Content;
+            parent.UpdateLayout();
             var bounds=field.TransformToAncestor(parent).TransformBounds(new Rect(field.RenderSize));
             var image=Render(parent);int w=image.PixelWidth,h=image.PixelHeight;
+            Check(bounds.Left>=0 && bounds.Top>=0 && bounds.Right<=w && bounds.Bottom<=h,"field within rendered settings");
             var data=new byte[w*h*4];image.CopyPixels(data,w*4,0);
             var colors=new List<Color>();
             for(int y=(int)(bounds.Top+bounds.Height/3);y<(int)(bounds.Top+bounds.Height*2/3);y++)for(int x=(int)bounds.Left+6;x<(int)bounds.Right-22;x++)

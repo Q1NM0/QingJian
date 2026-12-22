@@ -279,7 +279,7 @@ namespace QingJian
                 new ToolEntry{Title="一键体检",Detail="检查本机并计算健康评分",Run=()=>Btn("Health").RaiseEvent(new RoutedEventArgs(Button.ClickEvent)),Group="首页"},
                 new ToolEntry{Title="全盘扫描",Detail="扫描所选固定盘",Run=()=>Btn("DashFull").RaiseEvent(new RoutedEventArgs(Button.ClickEvent)),Group="首页"},
                 new ToolEntry{Title="设置与更新",Detail="启动检查、核对版本",Run=AboutPage,Group="首页"},
-                new ToolEntry{Title="显示与性能",Detail="省内存绘制 扫描模式 节能 极简运行 主题 颜色 提醒 字号 托盘",Run=DisplayPage,Group="首页"},
+                new ToolEntry{Title="显示与性能",Detail="轻量首页 省内存绘制 扫描模式 节能 极简运行 主题 颜色 提醒 字号 托盘",Run=DisplayPage,Group="首页"},
                 new ToolEntry{Title="数据存储位置",Detail="更换数据目录",Run=DataFolderPage,Group="首页"},
                 new ToolEntry{Title="检查更新",Detail="轻检在线升级",Run=UpdatePage,Group="首页"},
                 new ToolEntry{Title="体检记录",Detail="查看最近体检结果",Run=HealthLog,Group="首页",Keys="评分趋势 7天 30天"}};

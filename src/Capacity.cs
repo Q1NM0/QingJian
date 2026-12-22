@@ -105,6 +105,13 @@ namespace QingJian
             canvas.ToolTip="可用空间    最低 "+Format.Size(min)+"    最高 "+Format.Size(max);
             return canvas;
         }
+        internal static string DiskWarning(List<Capacity> list,int minimum)
+        {
+            var low=list.GroupBy(x=>x.Root).Select(g=>g.Last())
+                .Where(x=>100.0*x.Free/x.Total<minimum).OrderBy(x=>x.Free/(double)x.Total).FirstOrDefault();
+            return low==null?"":low.Root[0]+" 盘仅剩 "+Format.Size(low.Free);
+        }
+        System.Threading.Tasks.Task<List<Capacity>> initialSample;
         bool sampling;
         async void FillDisks()
         {
@@ -114,15 +121,15 @@ namespace QingJian
             try
             {
                 string data=SafeStore.Data;
-                list=await System.Threading.Tasks.Task.Run(()=>Capacity.Sample(true,data));
+                var pending=initialSample;initialSample=null;
+                list=await (pending??System.Threading.Tasks.Task.Run(()=>Capacity.Sample(true,data)));
                 if(!monitoring || !CanRefresh || activeMode==0 || SafeStore.Data!=data)return;
             }
             catch{return;}
             finally{sampling=false;}
-            var low=list.GroupBy(x=>x.Root).Select(g=>g.Last())
-                .Where(x=>100.0*x.Free/x.Total<display.Low).OrderBy(x=>x.Free/(double)x.Total).ToList();
-            Show("DiskNotice",display.Alerts && low.Count>0);
-            if(low.Count>0)Btn("DiskNotice").Content=low[0].Root[0]+" 盘仅剩 "+Format.Size(low[0].Free);
+            var warning=DiskWarning(list,display.Low);
+            Show("DiskNotice",display.Alerts && warning.Length>0);
+            if(warning.Length>0)Btn("DiskNotice").Content=warning;
         }
         void DiskPage()
         {

@@ -42,6 +42,9 @@ namespace QingJian
                 var w=d.win.OwnedWindows.OfType<Window>().Single(x=>x.IsVisible);
                 try{
                     var box=Tree<CheckBox>(w).Single(x=>x.Content.ToString().Contains("省内存绘制"));
+                    var light=Tree<CheckBox>(w).Single(x=>x.Content.ToString().Contains("轻量首页"));
+                    Check(light.IsChecked==prior && light.IsEnabled,"light home preference");
+                    light.IsChecked=!prior;
                     Check(box.IsChecked==prior && box.IsEnabled,"saved render preference");
                     box.IsChecked=!prior;
                     Click(Tree<Button>(w).Single(x=>Object.Equals(x.Content,save?"保存":"取消")));
@@ -52,6 +55,7 @@ namespace QingJian
             Click(d.Get<Button>("Appearance"));
             if(failure!=null)throw failure;
             Check(visited,"dialog closed");
+            Check(DisplaySettings.LightEnabled==(save?!prior:prior),"light home save or cancel");
         }
         [STAThread] static int Main()
         {

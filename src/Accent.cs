@@ -12,7 +12,7 @@ namespace QingJian
         {
             return text!=null && text.Length==7 && text[0]=='#' && text.Skip(1).All(Uri.IsHexDigit);
         }
-        static string ReadAccent()
+        internal static string ReadAccent()
         {
             var s=SafeStore.Read("accent-31.txt").Trim();
             return ValidAccent(s)?s:accents[0];
@@ -24,9 +24,13 @@ namespace QingJian
         static double Linear(byte n){double v=n/255.0;return v<=0.04045?v/12.92:Math.Pow((v+0.055)/1.055,2.4);}
         internal Color AccentColor(bool solid)
         {
-            Color c=(Color)ColorConverter.ConvertFromString(accentHex);
+            return ThemeColor(accentHex,!solid && night);
+        }
+        internal static Color ThemeColor(string hex,bool bright)
+        {
+            Color c=Color.FromRgb(Convert.ToByte(hex.Substring(1,2),16),Convert.ToByte(hex.Substring(3,2),16),Convert.ToByte(hex.Substring(5,2),16));
             for(int i=0;i<18 && .2126*Linear(c.R)+.7152*Linear(c.G)+.0722*Linear(c.B)>.18;i++)c=Blend(c,Colors.Black,.095);
-            if(!solid && night)return Blend(c,Colors.White,.62);
+            if(bright)return Blend(c,Colors.White,.62);
             return c;
         }
         void ApplyAccent()

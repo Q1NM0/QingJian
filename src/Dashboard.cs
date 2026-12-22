@@ -16,6 +16,8 @@ namespace QingJian
     internal sealed class DisplaySettings
     {
         internal const string RenderFile="render-342.txt";
+        internal const string LightFile="light-home-343.txt";
+        internal static bool LightEnabled { get { return SafeStore.Read(LightFile).Trim()!="off"; } }
         internal static bool SaveMemory { get { return SafeStore.Read(RenderFile).Trim()!="system"; } }
         internal bool Compact=true,Tray,Game=true,Alerts=true;
         internal int Zoom=100,Low=10,Age=30;
@@ -168,6 +170,9 @@ namespace QingJian
             bool current=DisplaySettings.SaveMemory;
             var lowMemory=check("省内存绘制（重新打开轻检后生效）",current);
             ui.Note("用 CPU 绘制，省去整页淡入。如果滚动或缩放不流畅，可取消勾选，恢复系统默认绘制。");
+            bool fastHome=DisplaySettings.LightEnabled;
+            var light=check("轻量首页（重新打开轻检后生效）",fastHome);
+            ui.Note("先显示评分和常用工具，首次点击功能时再加载完整界面。需开启省内存绘制。使用托盘、主动提醒或自定义常用工具时直接打开完整首页。");
             var color=pick("主题色",new[]{"松石绿","深海蓝","鸢尾紫","陶土橙","自定义"},Array.IndexOf(accents,accentHex)>=0?Array.IndexOf(accents,accentHex):4);
             var input=new TextBox{Text=accentHex,Width=134,Height=30,MaxLength=7,VerticalContentAlignment=VerticalAlignment.Center,HorizontalAlignment=HorizontalAlignment.Right};
             ui.Add(input);
@@ -196,6 +201,8 @@ namespace QingJian
             try{
                 if((lowMemory.IsChecked==true)!=current)
                     SafeStore.Write(DisplaySettings.RenderFile,lowMemory.IsChecked==true?"software":"system");
+                if((light.IsChecked==true)!=fastHome)
+                    SafeStore.Write(DisplaySettings.LightFile,light.IsChecked==true?"on":"off");
                 ScanControl.SaveMode(scanMode.SelectedIndex);
                 SafeStore.Write("runtime-31.txt",runtime.SelectedIndex.ToString());
                 activeMode=runtime.SelectedIndex;
@@ -302,7 +309,7 @@ namespace QingJian
         {
             try
             {
-                var trayIcon=new Forms.NotifyIcon{Text="轻检 3.4.2",Icon=System.Drawing.Icon.ExtractAssociatedIcon(Assembly.GetExecutingAssembly().Location)};
+                var trayIcon=new Forms.NotifyIcon{Text="轻检 3.4.3",Icon=System.Drawing.Icon.ExtractAssociatedIcon(Assembly.GetExecutingAssembly().Location)};
                 notification=trayIcon;
                 trayIcon.ContextMenu=new Forms.ContextMenu();
                 trayIcon.ContextMenu.MenuItems.Add("打开轻检",delegate{ShowDesktop();});

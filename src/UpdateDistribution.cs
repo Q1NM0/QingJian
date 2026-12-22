@@ -289,6 +289,8 @@ namespace QingJian
             if(busy || driverWorking || reviewOnly)return;
             var ui=new Sheet(this,"更新日志与版本历史",650);
             ui.Note("本机版本 "+ReleaseFeed.Current.ToString(3)+"    ·    随程序附带的发布记录");
+            ui.Note("3.4.3    轻量首页",true);
+            ui.Note("默认先显示评分和四个常用入口，保留启动更新检查、磁盘提醒和 Ctrl+K。首次打开工具会短暂加载完整界面，本次运行的内存占用会随之增加。可在「显示与性能」取消勾选「轻量首页」，保存后重开生效。");
             ui.Note("3.4.2    降低首页空闲内存",true);
             ui.Note("默认用 CPU 绘制界面，切页时复用工具按钮，省去整页淡入，保留评分环和按钮反馈。需要恢复原绘制方式时，在「显示与性能」取消勾选「省内存绘制」，然后重新打开轻检。");
             ui.Note("3.4.1    更快打开，更少占用",true);

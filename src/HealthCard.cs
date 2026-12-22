@@ -82,7 +82,7 @@ namespace QingJian
         internal string ExportText()
         {
             string[] rows={
-                "轻检 3.4.2   /   诊断摘要     "+Date.ToString("yyyy-MM-dd HH:mm"),
+                "轻检 3.4.3   /   诊断摘要     "+Date.ToString("yyyy-MM-dd HH:mm"),
                 Complete?"维护参考分    "+Score+" / 100":"部分数据缺失，本次未评分",
                 "磁盘最低可用比例    "+(Free<0?"未知":Free+"%")+"    ·    内存占用    "+(Memory<0?"未知":Memory+"%"),
                 "设备数    "+(Devices<0?"未知":Devices.ToString())+"    ·    缺少驱动    "+(Missing<0?"未知":Missing.ToString()),
@@ -113,7 +113,7 @@ namespace QingJian
     {
         const string ScoreFile="check-31.txt";
         CheckReport displayedScore;
-        static CheckReport LastScore(){return CheckReport.Parse(SafeStore.Read(ScoreFile));}
+        internal static CheckReport LastScore(){return CheckReport.Parse(SafeStore.Read(ScoreFile));}
         void RenderScore()
         {
             var data=displayedScore=LastScore();

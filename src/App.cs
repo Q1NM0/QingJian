@@ -18,7 +18,7 @@ using Microsoft.Win32;
 [assembly: AssemblyTitle("轻检")]
 [assembly: AssemblyDescription("电脑维护助手")]
 [assembly: AssemblyProduct("轻检")]
-[assembly: AssemblyVersion("3.4.2.0")]
+[assembly: AssemblyVersion("3.4.3.0")]
 [assembly: System.Runtime.InteropServices.ComVisible(false)]
 
 namespace QingJian
@@ -38,7 +38,7 @@ namespace QingJian
             {
                 bool scheduled=args.Length==1 && args[0]=="--scheduled-health";
                 SafeLaunch.Enabled=(args.Length==1 && args[0]=="--safe-mode") ||
-                    (args.Length==0 && (System.Windows.Input.Keyboard.Modifiers & System.Windows.Input.ModifierKeys.Shift)!=0);
+                    (args.Length==0 && GetKeyState(0x10)<0);
                 try{DataLocation.Initialize();}
                 catch(IOException error)
                 {
@@ -53,6 +53,11 @@ namespace QingJian
                 }
                 if(scheduled){if(!ManualMode)Scheduled();return;}
                 var app = new Application { ShutdownMode = ShutdownMode.OnMainWindowClose };
+                if(args.Length==0 && !SafeLaunch.Enabled && LightHome.TryStart(app))
+                {
+                    app.Run();
+                    return;
+                }
                 var desktop = new Desktop();
                 if (args.Length > 0 && args[0] == "--driver-review")
                 {

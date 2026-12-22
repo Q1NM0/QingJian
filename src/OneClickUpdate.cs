@@ -206,14 +206,16 @@ namespace QingJian
 
     internal sealed partial class Desktop
     {
-        internal Func<CancellationToken,Task<ReleaseFeed>> CheckChannel = async token=>{
+        internal Func<CancellationToken,Task<ReleaseFeed>> CheckChannel = CheckRelease;
+        internal static async Task<ReleaseFeed> CheckRelease(CancellationToken token)
+        {
             var feed=await ReleaseFeed.CheckSignedChannel(token).ConfigureAwait(false);
             token.ThrowIfCancellationRequested();
             SharedSetup.Remember(feed);
             return feed;
-        };
+        }
         const string StartupUpdateFile="startup-update.txt";
-        static bool StartupUpdateEnabled {get{return SafeStore.Read(StartupUpdateFile).Trim()!="off";}}
+        internal static bool StartupUpdateEnabled {get{return SafeStore.Read(StartupUpdateFile).Trim()!="off";}}
         CancellationTokenSource startupCancel;
         Task<ReleaseFeed> startupRequest;
 
@@ -231,16 +233,16 @@ namespace QingJian
         async void StartupRendered(object sender,EventArgs args)
         {
             win.ContentRendered-=StartupRendered;
-            if(reviewOnly || ManualMode || !StartupUpdateEnabled)return;
+            if(reviewOnly || ManualMode || !StartupUpdateEnabled){StopStartupCheck();return;}
             ReleaseFeed latest;
-            using(var source=new CancellationTokenSource())
+            using(var source=startupCancel??new CancellationTokenSource())
             {
                 startupCancel=source;
                 var token=source.Token;
                 try
                 {
                     // DNS, TLS and signature checks must never hold up the first window.
-                    startupRequest=Task.Run(()=>CheckChannel(token),token);
+                    if(startupRequest==null)startupRequest=Task.Run(()=>CheckChannel(token),token);
                     latest=await startupRequest;
                     if(latest==null || !latest.CanUpgrade)return;
                     // Do not interrupt a scan, another dialog or a user working in another app.
