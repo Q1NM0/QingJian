@@ -43,7 +43,7 @@ namespace QingJian
         }
         static void Present(ScanContext scan)
         {
-            d.ctx=scan;d.Present();d.ShowResultOverview();Pump();
+            d.ctx=scan;d.PresentResults();Pump();
         }
         static Finding Row(Category type,string name,long? bytes)
         {
@@ -125,7 +125,8 @@ namespace QingJian
                 if(w==null)return;
                 w.UpdateLayout();
                 confirmed=w.Title.Contains("确认删除") && Visuals<Button>(w).Any(x=>Object.Equals(x.Content,"确认删除"))
-                    && Visuals<TextBlock>(w).Any(x=>x.Text.Contains("先保存工作"));
+                    && Visuals<TextBlock>(w).Any(x=>x.Text.Contains("先保存工作"))
+                    && !Visuals<TextBlock>(w).Any(x=>x.Text.Contains("在当前筛选范围外"));
                 w.DialogResult=false;
             }),DispatcherPriority.ApplicationIdle);
             Click("ReviewCleanup");

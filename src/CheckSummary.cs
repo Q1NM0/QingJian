@@ -100,7 +100,8 @@ namespace QingJian
     internal sealed partial class Desktop
     {
         CheckSummary activeHealth,healthBeforeDriver;
-        int healthyRows;
+        CheckSummary.Row[] healthyRows;
+        int healthRowHeight;
 
         void InitHealthPage()
         {
@@ -109,7 +110,7 @@ namespace QingJian
             ActionOf("HealthExport",delegate{if(activeHealth!=null)ExportScore(activeHealth.Report);});
             ActionOf("HealthCleanup",delegate{
                 if(activeHealth==null)return;
-                Overview(false);Show("Results",true);
+                PresentResults();
             });
             ActionOf("HealthNormal",delegate{
                 SetHealthyExpanded(!Get<StackPanel>("HealthHealthy").IsVisible);
@@ -125,6 +126,7 @@ namespace QingJian
         {
             if(activeHealth==null)return;
             activeHealth=null;
+            healthyRows=null;
             Show("HealthPage",false);
             Get<StackPanel>("HealthIssues").Children.Clear();
             Get<StackPanel>("HealthHealthy").Children.Clear();
@@ -132,12 +134,19 @@ namespace QingJian
 
         void SetHealthyExpanded(bool expanded)
         {
+            var panel=Get<StackPanel>("HealthHealthy");
+            if(expanded && panel.Children.Count==0)
+            {
+                var color=new SolidColorBrush(AccentColor(false));
+                foreach(var row in healthyRows)AddCheckRow(panel,row,activeHealth.Report,color,healthRowHeight);
+            }
             Show("HealthHealthy",expanded);
-            Btn("HealthNormal").Content=(expanded?"收起":"展开")+" "+healthyRows+" 项正常结果"+(expanded?"    ⌃":"    ›");
+            Btn("HealthNormal").Content=(expanded?"收起":"展开")+" "+healthyRows.Length+" 项正常结果"+(expanded?"    ⌃":"    ›");
         }
 
         internal void HealthOverview(CheckSummary current)
         {
+            DetachResultRows();
             Overview(false);
             activeHealth=current;
             Show("Home",false);Show("Results",false);Show("Toolbar",false);
@@ -166,15 +175,11 @@ namespace QingJian
             Show("HealthRetry",HealthReview.Plan(report).Any());
             Btn("HealthRetry").IsEnabled=true;
             Show("HealthRetryNote",false);
-            healthyRows=0;
-            int height=rows.Count(x=>x.Missing || x.Points>0)>=3?43:54;
-            foreach(var row in rows)
-            {
-                bool normal=!row.Missing && row.Points==0 && row.Metric!=HealthMetric.Cleanup;
-                if(normal)healthyRows++;
-                AddCheckRow(Get<StackPanel>(normal?"HealthHealthy":"HealthIssues"),row,report,color,height);
-            }
-            Show("HealthFold",healthyRows>0);
+            healthyRows=rows.Where(x=>!x.Missing && x.Points==0 && x.Metric!=HealthMetric.Cleanup).ToArray();
+            healthRowHeight=rows.Count(x=>x.Missing || x.Points>0)>=3?43:54;
+            foreach(var row in rows.Except(healthyRows))
+                AddCheckRow(Get<StackPanel>("HealthIssues"),row,report,color,healthRowHeight);
+            Show("HealthFold",healthyRows.Length>0);
             SetHealthyExpanded(false);
             Show("HealthPage",true);
             Get<ScrollViewer>("HealthScroll").ScrollToTop();

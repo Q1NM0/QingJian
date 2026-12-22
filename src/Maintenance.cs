@@ -147,7 +147,7 @@ namespace QingJian
         }
         void Guide()
         {
-            var ui=new Sheet(this,"轻检 3.4.0 使用说明",780);
+            var ui=new Sheet(this,"轻检 3.4.1 使用说明",780);
             using(var source=Assembly.GetExecutingAssembly().GetManifestResourceStream("Guide.txt"))
             {
                 if(source!=null)using(var r=new StreamReader(source))ui.Readable(r.ReadToEnd(),465);
@@ -236,6 +236,7 @@ namespace QingJian
             ui.Note(SafeLaunch.Enabled?"安全模式只临时使用默认偏好。正常重开即可恢复之前的偏好。":"若界面异常，按住 Shift 打开轻检，或用 --safe-mode 临时使用默认偏好。");
             ui.Row("清理规则更新","独立检查应用缓存匹配规则，不用重新安装轻检。",RulesUpdatePage);
             ui.Note("轻检  "+Assembly.GetExecutingAssembly().GetName().Version.ToString(3)+"    ·    "+(Environment.Is64BitProcess?"64 位":"32 位")+"    ·    当前账户",true);
+            ui.Note(StartupTiming.Snapshot());
             var onStart=new CheckBox{Content="启动时检查更新",IsChecked=StartupUpdateEnabled,
                 Style=(Style)win.FindResource("Check"),Padding=new Thickness(8,0,0,0),Margin=new Thickness(0,10,0,4)};
             onStart.Click+=delegate{
@@ -255,7 +256,7 @@ namespace QingJian
             ui.Row("显示与性能","设置运行方式、扫描档位、主题和字号。",delegate{DisplayPage();onStart.IsEnabled=!ManualMode;onStart.IsChecked=StartupUpdateEnabled;manualHint.Visibility=ManualMode?Visibility.Visible:Visibility.Collapsed;});
             ui.Row("定时体检与保护","查看计划任务，设置重要文件保护。",delegate{
                 var options=new Sheet(this,"定时体检与保护",530);
-                options.Row("定时体检","设置或停用每日检查",Schedules);
+                options.Row("定时体检","设置或停用每日检查",delegate{SchedulePage(options.Hint);});
                 options.Row("保护名单","管理文件、文件夹和注册表忽略项",ProtectionPage);
                 options.Cancel();options.Show();
             });
@@ -334,7 +335,8 @@ namespace QingJian
             action.Path=AppLocation;action.Arguments="--scheduled-health";action.WorkingDirectory=Path.GetDirectoryName(AppLocation);
             return def;
         }
-        void Schedules()
+        void Schedules(){SchedulePage(Tell);}
+        void SchedulePage(Action<string> completed)
         {
             try
             {
@@ -357,7 +359,7 @@ namespace QingJian
                 if(remove)
                 {
                     if(HasTask((object)root,out state))root.DeleteTask(TaskName,0);
-                    Tell("已停用定时体检。");return;
+                    completed("已停用定时体检。");return;
                 }
                 DateTime time;
                 if(!DateTime.TryParseExact(clock.Text.Trim(),"HH:mm",CultureInfo.InvariantCulture,DateTimeStyles.None,out time))
@@ -365,7 +367,7 @@ namespace QingJian
                 if(!DiskCatalog.IsReady(Path.GetPathRoot(AppLocation)))throw new IOException("请将程序保存在本机固定磁盘后再启用。");
                 dynamic def=HealthDefinition((object)service,time);
                 root.RegisterTaskDefinition(TaskName,def,exists?4:2,WindowsIdentity.GetCurrent().Name,null,3,null);
-                Tell("定时体检已保存，每天 "+clock.Text.Trim()+" 运行。");
+                completed("定时体检已保存，每天 "+clock.Text.Trim()+" 运行。");
             }
             catch(Exception e){Tell("无法读取或修改任务计划。\n"+e.Message);}
         }

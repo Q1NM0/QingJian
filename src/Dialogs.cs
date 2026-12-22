@@ -12,6 +12,29 @@ using Microsoft.Win32;
 
 namespace QingJian
 {
+    // Lazily inserted outside the scrolling content. Repeated hints share one
+    // line and one short-lived timer, never a window or a keyboard focus change.
+    internal sealed class HintLine
+    {
+        readonly TextBlock label;
+        readonly System.Windows.Threading.DispatcherTimer timer;
+        internal bool Active{get{return timer.IsEnabled;}}
+        internal HintLine(DockPanel frame,Window dialog)
+        {
+            label=new TextBlock{IsHitTestVisible=false,FontSize=13,TextWrapping=TextWrapping.Wrap,
+                Margin=new Thickness(0,8,0,0),LineHeight=21};
+            DockPanel.SetDock(label,Dock.Bottom);
+            frame.Children.Insert(frame.Children.Count-1,label);
+            timer=new System.Windows.Threading.DispatcherTimer{Interval=TimeSpan.FromSeconds(4)};
+            timer.Tick+=delegate{timer.Stop();label.Visibility=Visibility.Collapsed;};
+            dialog.Closed+=delegate{timer.Stop();};
+        }
+        internal void Show(string message)
+        {
+            timer.Stop();label.Text=message;label.Visibility=Visibility.Visible;timer.Start();
+        }
+    }
+
     internal sealed partial class Desktop
     {
         sealed class Sheet
@@ -20,6 +43,13 @@ namespace QingJian
             readonly StackPanel body;
             readonly WrapPanel foot;
             readonly Desktop owner;
+            HintLine hint;
+            public void Hint(string message)
+            {
+                if(!Dialog.IsVisible)return;
+                if(hint==null)hint=new HintLine((DockPanel)((Border)Dialog.Content).Child,Dialog);
+                hint.Show(message);
+            }
             public Sheet(Desktop app, string title, int width)
             {
                 owner = app;

@@ -15,8 +15,25 @@ namespace QingJian
     internal sealed partial class Desktop
     {
         static bool night;
-        static readonly HashSet<string> themeKeys=new HashSet<string>();
+        [ThreadStatic] static Dictionary<string,Brush> inks;
+        [ThreadStatic] static bool cachedNight;
         static Brush Tint(string input)
+        {
+            if(inks==null || cachedNight!=night || inks.Count>256)
+            {
+                inks=new Dictionary<string,Brush>(StringComparer.Ordinal);
+                cachedNight=night;
+            }
+            Brush brush;
+            if(!inks.TryGetValue(input,out brush))
+            {
+                brush=CreateTint(input);
+                brush.Freeze();
+                inks.Add(input,brush);
+            }
+            return brush;
+        }
+        static Brush CreateTint(string input)
         {
             var c=(Color)ColorConverter.ConvertFromString(input);
             if(!night || c.A!=255)return new SolidColorBrush(c);
@@ -35,26 +52,6 @@ namespace QingJian
             else if(c.R>c.G+35) color="#FFB485";
             else color=luminance<71?"#EDF6F9":"#B9CFD7";
             return new SolidColorBrush((Color)ColorConverter.ConvertFromString(color));
-        }
-        static Window LoadWindow(Stream stream)
-        {
-            string markup;
-            using(var input=new StreamReader(stream))markup=input.ReadToEnd();
-            var palette=new Dictionary<string,string>{{"Ink","#152F3B"},{"Muted","#586D79"},{"Teal","#007865"},{"Line","#DFE7EB"}};
-            foreach(var pair in palette)markup=markup.Replace("{StaticResource "+pair.Key+"}",pair.Value);
-            markup=Regex.Replace(markup,@"(?<prop>Foreground|Background|BorderBrush|TextElement.Foreground|Stroke|Value)=""(?<ink>White|#[0-9A-Fa-f]{6})""",delegate(Match m){
-                string p=m.Groups["prop"].Value, x=m.Groups["ink"].Value;
-                if(p=="Stroke" && !new[]{"#425B66","#41766D","#007865","#008364","#3567BD","#7A54BA","#AD610C","#008268","#476BC2","#8A59BB"}.Contains(x))return m.Value;
-                if((p=="Value" && ((x=="#007865" && markup.Substring(m.Index-21,21).Contains("Background")) || x=="#00816C" || x=="#00806B")) || (p=="Background" && x=="#007865"))return p+"=\"{DynamicResource QJAccentBase}\"";
-                if(p=="Value" && x=="#BD4140")return m.Value;
-                if(p=="Background" && (x=="#007865" || x=="#15575D" || x=="#009C7E"))return m.Value;
-                if(x=="White" && p!="Background" && (p!="Value" || !markup.Substring(Math.Max(0,m.Index-25),Math.Min(25,m.Index)).Contains("Background")))return m.Value;
-                themeKeys.Add(x);
-                return p+"=\"{DynamicResource QJ"+x.TrimStart('#')+"}\"";
-            });
-            foreach(string x in new[]{"#E9F8F4","#DFF5ED","#CFEEE8"})
-                markup=markup.Replace("Color=\""+x+"\"","Color=\"{DynamicResource gradient"+x.Substring(1)+"}\"");
-            return (Window)XamlReader.Parse(markup);
         }
         void ApplyPalette()
         {
@@ -76,26 +73,39 @@ namespace QingJian
             foreach(var pair in fields)
                 win.Resources[pair[0]]=new SolidColorBrush((Color)ColorConverter.ConvertFromString(pair[night?2:1]));
             ApplyAccent();
-            Txt("ThemeLabel").Text=night?"浅色模式":"深色模式";
+            RefreshToolsText();
         }
-        void InitOverview()
+        void RefreshToolsText()
         {
-            ApplyPalette();
-            BuildShelf(); InitDashboard();
+            if(win.FindName("ProTools")==null)return;
+            Txt("ThemeLabel").Text=night?"浅色模式":"深色模式";
+            Txt("HealthStamp").Text=new[]{"极简运行   ·   仅手动检查","轻量运行   ·   关闭窗口即退出","主动提醒   ·   最小化暂停刷新"}[activeMode];
+            Txt("InboxText").Text=notices.Count==0?"通知":"通知 "+notices.Count;
+        }
+        void InitToolsView()
+        {
+            InitLibraryActions();InitToolMode();
+            ActionOf("Appearance",DisplayPage);ActionOf("Inbox",InboxPage);
+            ActionOf("EditShelf",EditShelf);ActionOf("GlobalSearch",SearchTools);
+            ActionOf("DashFull",delegate{Overview(false);ToHome();RunScan(null,true);});
+            ActionOf("LastHealth",HealthLog);ActionOf("QuickUpdate",UpdatePage);
             ActionOf("ThemeBtn",delegate {
                 try{SafeStore.Write("theme-sync-34.txt","off");}catch{}
                 night=!night; ApplyPalette(); RenderShelf(); FillDisks();RenderScore();
                 try{SafeStore.Write("appearance.txt",night?"dark":"light");}catch(Exception e){Tell("主题本次有效，无法写入设置。\n"+e.Message);}
             });
+            RefreshToolsText();
+        }
+        void InitOverview()
+        {
+            ApplyPalette();
+            BuildShelf(); InitDashboard();
             ActionOf("OverviewBack",delegate{Overview(true);});
-            ActionOf("DashFull",delegate{Overview(false);ToHome();RunScan(null,true);});
             ActionOf("Health",StartHealthCheck);
-            InitHealthPage();
             ActionOf("ScoreDetails",ShowScoreDetails);
             ActionOf("CheckReason",ShowScoreDetails);
-            ActionOf("LastHealth",HealthLog);
             ActionOf("DriverToolsBtn",DriverTools);
-            ActionOf("About",AboutPage);ActionOf("QuickUpdate",UpdatePage);
+            ActionOf("About",AboutPage);
             ActionOf("DiskNotice",DiskPage);ActionOf("AlertNotice",InboxPage);
             Overview(true);
         }
@@ -109,7 +119,7 @@ namespace QingJian
             if(toolsOpen)SetToolsPage(false);
             ReleaseScanView();
             Show("Home",false);Show("Results",false);Show("DriverPage",false);Show("DriverNav",false);
-            if(win.IsLoaded)FillDisks();
+            if(win.IsLoaded && activeMode!=0)FillDisks();
             RenderScore();
         }
         void RepairPage()

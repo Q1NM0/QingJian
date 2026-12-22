@@ -82,7 +82,7 @@ namespace QingJian
         internal string ExportText()
         {
             string[] rows={
-                "轻检 3.4.0   /   诊断摘要     "+Date.ToString("yyyy-MM-dd HH:mm"),
+                "轻检 3.4.1   /   诊断摘要     "+Date.ToString("yyyy-MM-dd HH:mm"),
                 Complete?"维护参考分    "+Score+" / 100":"部分数据缺失，本次未评分",
                 "磁盘最低可用比例    "+(Free<0?"未知":Free+"%")+"    ·    内存占用    "+(Memory<0?"未知":Memory+"%"),
                 "设备数    "+(Devices<0?"未知":Devices.ToString())+"    ·    缺少驱动    "+(Missing<0?"未知":Missing.ToString()),
@@ -136,7 +136,7 @@ namespace QingJian
             var dot=Get<Ellipse>("FocusDot");
             dot.Fill=data!=null && (!valid || data.Score<100)?Paint("#AD610C"):(Brush)win.FindResource("FocusAccent");
             Txt("CheckHint").Text=data==null?"只做检查，清理前由你确认":"上次体检   "+data.Date.ToString("yyyy-MM-dd HH:mm");
-            Txt("HealthStamp").Text=new[]{"极简运行   ·   仅手动检查","轻量运行   ·   关闭窗口即退出","主动提醒   ·   最小化暂停刷新"}[activeMode];
+            RefreshToolsText();
         }
         void DiagnosticPage()
         {

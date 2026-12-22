@@ -4,6 +4,29 @@ using System.Threading;
 
 namespace QingJian
 {
+    // Sample from UI refreshes, using the scan's active clock. The previous
+    // visited count is only a hint. A changed scope or stall must not report zero.
+    internal sealed class ScanPace
+    {
+        double lastTime,lastAdvance;
+        int lastCount;
+        internal double Speed{get;private set;}
+        internal double Update(double elapsed,int count,int total)
+        {
+            double dt=elapsed-lastTime;
+            if(dt>=0.5 && count>=lastCount)
+            {
+                int delta=count-lastCount;
+                double instant=delta/dt;
+                if(delta>0)lastAdvance=elapsed;
+                Speed=Speed<=0?instant:0.65*Speed+0.35*instant;
+                lastTime=elapsed;lastCount=count;
+            }
+            if(total<=count || Speed<=0 || elapsed-lastAdvance>=2.5)return -1;
+            return (total-count)/Speed;
+        }
+    }
+
     internal class ScanControl
     {
         const string ModePreference="scan-mode.txt";
@@ -32,7 +55,10 @@ namespace QingJian
         UsageSample previous;
         long nextSample;
         volatile bool busySystem;
-        internal int ActiveWorkers {get{return busySystem?1:Workers;}}
+        internal static int LimitWorkers(int requested,bool lowSpec,bool busy)
+        {return lowSpec || busy?1:requested;}
+        readonly bool lowSpec=Economy.LowSpec;
+        internal int ActiveWorkers {get{return LimitWorkers(Workers,lowSpec,busySystem);}}
         void Adjust()
         {
             long now=Stopwatch.GetTimestamp(),next=Interlocked.Read(ref nextSample);
@@ -45,7 +71,7 @@ namespace QingJian
         {
             if((reads&7)==0)Adjust();
             if(busySystem && reads%4==0)Thread.Sleep(12);
-            else if(PerformanceMode==0 && reads%8==0)Thread.Sleep(10);
+            else if((PerformanceMode==0 || lowSpec) && reads%8==0)Thread.Sleep(10);
             else if(PerformanceMode==1 && reads%32==0)Thread.Sleep(Environment.ProcessorCount<4?3:1);
         }
         internal readonly CancellationToken Token;
@@ -88,26 +114,69 @@ namespace QingJian
             int count=Interlocked.Increment(ref checks);
             if((count&127)==1)Adjust();
             if(busySystem && (count&63)==0)Thread.Sleep(9);
-            else if(PerformanceMode==0 && (count&127)==0)Thread.Sleep(8);
+            else if((PerformanceMode==0 || lowSpec) && (count&127)==0)Thread.Sleep(8);
             else if((count&(PerformanceMode==2?16383:8191))==0)Thread.Yield();
+        }
+        readonly ScanPace walkPace=new ScanPace(),hashPace=new ScanPace();
+        internal double ProgressPercent=-1;
+        double digestStart=-1;
+        bool previouslyCompared;
+        internal int PriorCount{get;private set;}
+        internal int LoadEstimate(string key)
+        {
+            PriorCount=0;previouslyCompared=false;
+            if(String.IsNullOrEmpty(key))return 0;
+            string[] values=SafeStore.Read("duration-"+key+".txt").Split('|');
+            int prior,count;
+            // 3.4.0 stored seconds alone. Rebuild the count on the next completed scan.
+            if(values.Length>3 || !Int32.TryParse(values[0],out prior) || prior<1 || prior>604800)return 0;
+            if(values.Length==3)
+            {
+                if(values[2]!="0" && values[2]!="1")return 0;
+                previouslyCompared=values[2]=="1";
+            }
+            if(values.Length>=2)
+            {
+                if(!Int32.TryParse(values[1],out count) || count<0)return 0;
+                PriorCount=count;
+            }
+            return prior;
+        }
+        internal void SaveEstimate(string key,int visited)
+        {
+            if(String.IsNullOrEmpty(key) || Token.IsCancellationRequested || visited<0)return;
+            try{SafeStore.Write("duration-"+key+".txt",Math.Max(1,(int)Math.Ceiling(Seconds))+"|"+visited+"|"+(candidates>0?1:0));}catch{}
+        }
+        static string Approximate(double seconds)
+        {
+            if(seconds>86400)return "正在继续检查";
+            return "还需约 "+Math.Max(1,Math.Ceiling(seconds))+" 秒";
         }
         internal string Rate(int visited,int estimate)
         {
-            var elapsed=Seconds;
-            var remaining=estimate>elapsed ? "预计还需约 "+Math.Ceiling(estimate-elapsed)+" 秒" :
+            double elapsed=Seconds;
+            if(paused)return "已用 "+(int)elapsed+" 秒   ·   已暂停";
+            double left=walkPace.Update(elapsed,visited,PriorCount);
+            var remaining=left>0?Approximate(left):
+                estimate>elapsed && (PriorCount==0 || elapsed<0.5)?Approximate(estimate-elapsed):
                 estimate==0?"首次扫描计时中":"正在继续检查";
-            string rate=(visited/Math.Max(1,elapsed)).ToString("N0")+" 处/秒";
+            string rate=elapsed<0.5?"正在计时":walkPace.Speed.ToString("N0")+" 处/秒";
+            double fraction=PriorCount>0?visited/(double)PriorCount:estimate>0?elapsed/estimate:-1;
+            // Leave room for the hash phase when the preceding scan needed it.
+            if(previouslyCompared && fraction>=0)fraction=Math.Min(1,fraction)*0.8;
             int total=candidates,checkedFiles=Interlocked.CompareExchange(ref Compared,0,0);
             if(total>0)
             {
-                double seconds=Math.Max(0.2,elapsed-comparisonStarted);
-                rate="比对 "+(checkedFiles/seconds).ToString("N1")+" 文件/秒";
-                if(checkedFiles>0 && checkedFiles<total)
-                    remaining="按当前速度还需约 "+Math.Ceiling(seconds*(total-checkedFiles)/checkedFiles)+" 秒";
-                if(checkedFiles>=total)remaining="正在汇总";
+                double seconds=Math.Max(0,elapsed-comparisonStarted);
+                double pending=hashPace.Update(seconds,checkedFiles,total);
+                rate="比对 "+checkedFiles.ToString("N0")+" / "+total.ToString("N0")+" 文件";
+                remaining=checkedFiles>=total?"正在汇总":pending>0?Approximate(pending):"正在比对";
+                if(digestStart<0)digestStart=Math.Max(0,ProgressPercent);
+                fraction=(digestStart+(97-digestStart)*checkedFiles/total)/100;
             }
-            return "已用 "+(int)elapsed+" 秒   ·   "+(paused?"已暂停":rate+"   ·   "+remaining)+
-                (busySystem && !paused?"   ·   负载高，已降速":"")+
+            if(fraction>=0)ProgressPercent=Math.Max(ProgressPercent,Math.Min(97,fraction*100));
+            return "已用 "+(int)elapsed+" 秒   ·   "+rate+"   ·   "+remaining+
+                (busySystem?"   ·   负载高，已降速":lowSpec?"   ·   节能":"")+
                 (CacheHits>0?"   ·   复用 "+CacheHits.ToString("N0")+" 项":"");
         }
     }

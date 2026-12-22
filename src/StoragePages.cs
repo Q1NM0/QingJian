@@ -36,14 +36,32 @@ namespace QingJian
         {
             var ui=new Sheet(this,title,525);
             var line=ui.Note(status(),true);
-            ui.Add(new ProgressBar{Height=5,IsIndeterminate=true,Margin=new Thickness(0,12,0,12),
-                Foreground=Paint("#00846E"),BorderThickness=new Thickness(0)});
+            var meter=new ProgressBar{Height=5,Margin=new Thickness(0,12,0,12),
+                Foreground=Paint("#00846E"),BorderThickness=new Thickness(0)};
+            ui.Add(meter);
             ui.Note("停止时会先结束当前读写。已完成的项目会保留。");
             var cts=new CancellationTokenSource();
             bool finished=false;
             Exception error=null;
-            var timer=new DispatcherTimer{Interval=TimeSpan.FromMilliseconds(220)};
-            timer.Tick+=delegate{line.Text=cts.IsCancellationRequested?"正在停止…":status();};
+            var timer=new DispatcherTimer{Interval=TimeSpan.FromMilliseconds(Economy.LowSpec?450:220)};
+            bool active=false,measured=false;
+            Action refresh=delegate{
+                bool visible=active && !finished && ui.Dialog.IsVisible && ui.Dialog.WindowState!=WindowState.Minimized;
+                meter.IsIndeterminate=visible && !measured;
+                if(visible)timer.Start();
+                else timer.Stop();
+            };
+            ui.Dialog.StateChanged+=delegate{refresh();};
+            ui.Dialog.IsVisibleChanged+=delegate{refresh();};
+            timer.Tick+=delegate{
+                if(!ui.Dialog.IsVisible || ui.Dialog.WindowState==WindowState.Minimized)return;
+                line.Text=cts.IsCancellationRequested?"正在停止…":status();
+                var running=control==null?null:control();
+                if(running!=null && running.ProgressPercent>=0)
+                {
+                    measured=true;meter.IsIndeterminate=false;meter.Value=running.ProgressPercent;
+                }
+            };
             if(control!=null)
             {
                 Button pause=null;
@@ -58,7 +76,8 @@ namespace QingJian
                 if(!finished){e.Cancel=true;cts.Cancel();cancelButton.IsEnabled=false;}
             };
             ui.Dialog.ContentRendered+=async delegate{
-                timer.Start();
+                if(active)return;
+                active=true;refresh();
                 try{await Task.Run(()=>work(cts.Token));}
                 catch(Exception ex){error=ex;}
                 finally{timer.Stop();finished=true;ui.Dialog.DialogResult=error==null && !cts.IsCancellationRequested;}
@@ -72,18 +91,21 @@ namespace QingJian
         StorageScan StorageQuery(StorageMode mode,string[] roots,string chat=null)
         {
             StorageScan scan=null;
-            int estimate;
-            string timerFile="duration-storage-"+mode+".txt";
-            int.TryParse(SafeStore.Read(timerFile),out estimate);
+            int estimate=0;
+            string key="storage-"+mode;
             bool success=StorageWork(mode==StorageMode.Space?"分析文件夹占用":mode==StorageMode.Downloads?"检查下载目录":mode==StorageMode.Special?
                 "检查专项文件":mode==StorageMode.Move?"查找个人大文件":"查找重复文件",
                 token=>{
-                    scan=new StorageScan(mode,token){UseCache=mode!=StorageMode.Downloads};
-                    if(mode==StorageMode.Special)scan.Standard(chat);
-                    else scan.Run(roots);
+                    var created=new StorageScan(mode,token){UseCache=mode!=StorageMode.Downloads};
+                    estimate=created.LoadEstimate(key);
+                    scan=created;
+                    try{
+                        if(mode==StorageMode.Special)scan.Standard(chat);
+                        else scan.Run(roots);
+                    }finally{scan.ReleaseScratch();}
                 },()=>scan==null?"正在准备":scan.Status+"\n"+scan.Rate(scan.Visited,estimate),()=>scan);
             if(success && scan!=null && !scan.Limited && scan.Roots.Count>0)
-                try{SafeStore.Write(timerFile,Math.Max(1,(int)Math.Ceiling(scan.Seconds)).ToString());}catch{}
+                scan.SaveEstimate(key,scan.Visited);
             return success?scan:null;
         }
 
@@ -161,7 +183,7 @@ namespace QingJian
                 }
                 Action descend=delegate {
                     var row=list.SelectedItem as ListBoxItem;
-                    if(row==null || String.IsNullOrEmpty((string)row.Tag)){Tell("请选择一个子文件夹。");return;}
+                    if(row==null || String.IsNullOrEmpty((string)row.Tag)){detail.Hint("请选择一个子文件夹。");return;}
                     next=(string)row.Tag; detail.Dialog.DialogResult=true;
                 };
                 list.MouseDoubleClick+=delegate{descend();};
@@ -326,7 +348,7 @@ namespace QingJian
             StorageScan scan=null;
             if(StorageWork("检查游戏缓存",token=>{
                 scan=new StorageScan(StorageMode.Special,token){GameOnly=true};
-                scan.Games(checkSteam,checkEpic);
+                try{scan.Games(checkSteam,checkEpic);}finally{scan.ReleaseScratch();}
             },()=>scan==null?"正在准备":scan.Status+"\n"+scan.Rate(scan.Visited,0),()=>scan))
                 StorageReview(scan);
         }
@@ -402,7 +424,7 @@ namespace QingJian
             var tally=ui.Note("",true);
             Action preview=delegate{
                 var current=list.SelectedItem as StorageItem;
-                if(current==null){Tell("请先单击文件名选中一行。");return;}
+                if(current==null){ui.Hint("请先单击文件名选中一行。");return;}
                 StoragePreview(current,scan.Mode,ui.Dialog);
             };
             list.MouseDoubleClick+=delegate{preview();};
@@ -432,7 +454,7 @@ namespace QingJian
             {
                 ui.Button("保留当前文件","Btn",delegate{
                     var current=list.SelectedItem as StorageItem;
-                    if(current==null || current.Group<=0){Tell("请先单击一个重复组内的文件。");return;}
+                    if(current==null || current.Group<=0){ui.Hint("请先单击一个重复组内的文件。");return;}
                     foreach(var f in items.Where(x=>x.Group==current.Group))f.Keep(f==current);
                     filter();
                 });

@@ -15,6 +15,14 @@ namespace QingJian
     {
         static int count;
         static void Check(bool success,string reason){if(!success)throw new Exception(reason);count++;}
+        static bool HasStats(DependencyObject element)
+        {
+            var text=element as TextBlock;
+            if(text!=null && text.Text.Contains("工作集") && text.Text.Contains("首屏"))return true;
+            for(int i=0;i<VisualTreeHelper.GetChildrenCount(element);i++)
+                if(HasStats(VisualTreeHelper.GetChild(element,i)))return true;
+            return false;
+        }
         static void Refused(Action action,string reason)
         {
             try{action();throw new Exception(reason);}
@@ -22,24 +30,35 @@ namespace QingJian
         }
         static void InspectPage()
         {
+            StartupTiming.Start();
             var app=new Application{ShutdownMode=ShutdownMode.OnExplicitShutdown};
             var desktop=new Desktop();
             desktop.win.ShowActivated=false;desktop.win.ShowInTaskbar=false;desktop.win.Opacity=0;
             desktop.win.WindowStartupLocation=WindowStartupLocation.Manual;
             desktop.win.Left=desktop.win.Top=-16000;
             desktop.win.Show();
+            desktop.win.Dispatcher.Invoke(DispatcherPriority.ApplicationIdle,new Action(delegate{}));
             Action<Button> click=button=>{
                 Check(button!=null && button.IsVisible && button.IsEnabled,"visible tool action");
                 button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent,button));desktop.win.UpdateLayout();
             };
+            bool settings=false;
+            desktop.win.Dispatcher.BeginInvoke(new Action(()=> {
+                var w=desktop.win.OwnedWindows.OfType<Window>().Single(x=>x.IsVisible);
+                w.UpdateLayout();
+                settings=w.Title.Contains("设置与更新") && HasStats((FrameworkElement)w.Content);
+                w.DialogResult=false;
+            }),DispatcherPriority.ApplicationIdle);
+            click(desktop.Get<Button>("About"));
+            Check(settings && StartupTiming.Elapsed.HasValue,"settings performance snapshot after first render");
             click(desktop.Get<Button>("ModeSwitch"));
             click(desktop.Get<WrapPanel>("ToolGroups").Children.OfType<Button>().Single(b=>Object.Equals(b.Content,"系统")));
             bool opened=false;
             desktop.win.Dispatcher.BeginInvoke(new Action(()=>{
                 var w=desktop.win.OwnedWindows.OfType<Window>().Single(x=>x.IsVisible);
-                opened=w.Title.Contains("轻检自检");
                 var root=(FrameworkElement)w.Content;
                 root.UpdateLayout();
+                opened=w.Title.Contains("轻检自检") && HasStats(root);
                 var frame=new RenderTargetBitmap((int)root.ActualWidth,(int)root.ActualHeight,96,96,PixelFormats.Pbgra32);
                 var v=new DrawingVisual();
                 using(var dc=v.RenderOpen())dc.DrawRectangle(new VisualBrush(root),null,new Rect(0,0,root.ActualWidth,root.ActualHeight));

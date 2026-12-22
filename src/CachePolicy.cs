@@ -106,15 +106,22 @@ namespace QingJian
         {
             var ui=new Sheet(this,"清理规则更新",584);
             var local=CachePolicy.Current();
-            ui.Note("应用缓存规则    第 "+local.Revision+" 版",true);
-            ui.Note("已启用扩展匹配    "+String.Join("、",local.Products));
+            var version=ui.Note("应用缓存规则    第 "+local.Revision+" 版",true);
+            var products=ui.Note("已启用扩展匹配    "+String.Join("、",local.Products));
             ui.Note("从原更新站单独获取规则，仅对本机匹配到的软件检查预设的代码和图形缓存。不会上传软件列表、执行脚本或自动勾选。");
             var status=ui.Note("检查时验证发布签名，应用后下次扫描生效。");
             var token=new CancellationTokenSource();
             CachePolicy next=null;
             ui.Cancel();
-            var apply=ui.Button("应用规则","Main",delegate{
-                try{next.Install();Tell("已保存第 "+next.Revision+" 版规则，下次扫描生效。");ui.Dialog.DialogResult=true;}
+            System.Windows.Controls.Button apply=null;
+            apply=ui.Button("应用规则","Main",delegate{
+                try{
+                    next.Install();
+                    version.Text="应用缓存规则    第 "+next.Revision+" 版";
+                    products.Text="已启用扩展匹配    "+String.Join("、",next.Products);
+                    status.Text="已保存规则，下次扫描生效。";
+                    apply.Visibility=System.Windows.Visibility.Collapsed;
+                }
                 catch(Exception ex){status.Text=ex.Message;}
             });
             apply.Visibility=System.Windows.Visibility.Collapsed;

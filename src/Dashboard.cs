@@ -38,20 +38,49 @@ namespace QingJian
     internal sealed partial class Desktop
     {
         DisplaySettings display=DisplaySettings.Load();
-        Forms.NotifyIcon trayIcon;
+        IDisposable notification;
         DispatcherTimer monitor;
         bool monitoring,checking;
         Action noticeChanged=delegate{};
         readonly List<string> notices=new List<string>();
         DateTime lastAlert=DateTime.MinValue;
         string previousNotice="";
+        bool refreshPaused;
+        bool CanRefresh{get{return win.IsVisible && win.WindowState!=WindowState.Minimized;}}
+        void StartRefresh()
+        {
+            refreshPaused=!CanRefresh;
+            if(!refreshPaused)timer.Start();
+        }
+        void SyncRefresh()
+        {
+            bool visible=CanRefresh;
+            if(!visible)
+            {
+                if(timer.IsEnabled){timer.Stop();refreshPaused=true;}
+                foreach(string id in new[]{"FocusPanel","ProTools","Home","HealthPage","ResultOverview","ResultDetails","DriverPage"}){
+                    var element=win.FindName(id) as FrameworkElement;
+                    if(element!=null && element.HasAnimatedProperties)element.BeginAnimation(UIElement.OpacityProperty,null);
+                }
+                var ring=Get<System.Windows.Shapes.Ellipse>("ScoreArc");
+                if(ring.HasAnimatedProperties)ring.BeginAnimation(System.Windows.Shapes.Shape.StrokeDashOffsetProperty,null);
+            }
+            else if(refreshPaused && busy){refreshPaused=false;Tick();timer.Start();}
+            var meter=win.FindName("Meter") as ProgressBar;
+            if(busy && meter!=null)meter.IsIndeterminate=visible && processing==0 && (ctx==null || ctx.ProgressPercent<0);
+            if(driverWorking)Get<ProgressBar>("DriverMeter").IsIndeterminate=visible;
+        }
         void InitPageMotion()
         {
-            foreach(var name in new[]{"FocusPanel","ProTools","Home","HealthPage","ResultOverview","ResultDetails","DriverPage"})
+            Motion("FocusPanel");
+        }
+        void Motion(string name)
+        {
+            if(!Economy.LowSpec)
             {
                 var panel=Get<FrameworkElement>(name);
                 panel.IsVisibleChanged+=delegate{
-                    if(!panel.IsVisible || !win.IsLoaded || !SystemParameters.ClientAreaAnimation || SystemParameters.HighContrast)return;
+                    if(!panel.IsVisible || win.WindowState==WindowState.Minimized || !win.IsLoaded || !SystemParameters.ClientAreaAnimation || SystemParameters.HighContrast)return;
                     var fade=new System.Windows.Media.Animation.DoubleAnimation(0.82,1,TimeSpan.FromMilliseconds(120)){
                         FillBehavior=System.Windows.Media.Animation.FillBehavior.Stop};
                     panel.BeginAnimation(UIElement.OpacityProperty,fade);
@@ -60,7 +89,6 @@ namespace QingJian
         }
         void InitDashboard()
         {
-            ActionOf("Appearance",DisplayPage);ActionOf("Inbox",InboxPage);
             ActionOf("ModeSwitch",delegate{SetToolsPage(!toolsOpen);});
             win.PreviewKeyDown+=delegate(object sender,System.Windows.Input.KeyEventArgs e){
                 if(e.Key==System.Windows.Input.Key.Escape && toolsOpen && Get<ScrollViewer>("Overview").IsVisible && !busy)
@@ -153,7 +181,7 @@ namespace QingJian
             var age=choice("隔离文件保留满多少天时提醒",new[]{7,15,30},display.Age);
             ui.Note("可在通知中心手动刷新。仅主动提醒模式定期检查，不会自动清理。");
             ui.Cancel("取消");ui.Button("保存","Main",delegate{
-                if(color.SelectedIndex==4 && !ValidAccent(input.Text)){Tell("请填写六位十六进制颜色，例如 #27618F。");return;}
+                if(color.SelectedIndex==4 && !ValidAccent(input.Text)){ui.Hint("请填写六位十六进制颜色，例如 #27618F。");return;}
                 ui.Dialog.DialogResult=true;});
             if(!ui.Show())return;
             display.Zoom=(int)zoom.SelectedItem;display.Age=(int)age.SelectedItem;display.Low=(int)low.SelectedItem;
@@ -222,23 +250,35 @@ namespace QingJian
                     }
                 };
                 SyncMonitor();
-                if(activeMode!=0 && Get<ScrollViewer>("Overview").IsVisible)FillDisks();
-                if(activeMode==2 && MonitorActive)RefreshNotices();
             };
+            win.ContentRendered+=FirstDashboard;
             win.StateChanged+=delegate{
-                if(trayIcon!=null && win.WindowState==WindowState.Minimized)win.Hide();
+                if(notification!=null && win.WindowState==WindowState.Minimized)win.Hide();
                 SyncMonitor();
             };
             Get<ScrollViewer>("Overview").IsVisibleChanged+=delegate{SyncMonitor();};
-            win.Closed+=delegate{monitoring=false;SyncMonitor();ReleaseTray();};
+            win.Closed+=delegate{win.ContentRendered-=FirstDashboard;monitoring=false;SyncMonitor();ReleaseTray();};
+        }
+        void FirstDashboard(object sender,EventArgs args)
+        {
+            win.ContentRendered-=FirstDashboard;
+            if(activeMode!=0 && CanRefresh && Get<ScrollViewer>("Overview").IsVisible)FillDisks();
+            if(activeMode==2 && MonitorActive)RefreshNotices();
         }
         void ReleaseTray()
         {
-            if(trayIcon==null)return;
-            trayIcon.Visible=false;
-            if(trayIcon.ContextMenu!=null)trayIcon.ContextMenu.Dispose();
-            if(trayIcon.Icon!=null)trayIcon.Icon.Dispose();
-            trayIcon.Dispose();trayIcon=null;
+            var active=notification;
+            notification=null;
+            if(active!=null)DisposeIcon(active);
+        }
+        [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+        static void DisposeIcon(IDisposable active)
+        {
+            var icon=(Forms.NotifyIcon)active;
+            icon.Visible=false;
+            if(icon.ContextMenu!=null)icon.ContextMenu.Dispose();
+            if(icon.Icon!=null)icon.Icon.Dispose();
+            icon.Dispose();
         }
         void ShowDesktop()
         {
@@ -247,10 +287,15 @@ namespace QingJian
         void SetTray()
         {
             if(!display.Tray){ReleaseTray();return;}
-            if(trayIcon!=null)return;
+            if(notification==null)CreateTray();
+        }
+        [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+        void CreateTray()
+        {
             try
             {
-                trayIcon=new Forms.NotifyIcon{Text="轻检 3.4.0",Icon=System.Drawing.Icon.ExtractAssociatedIcon(Assembly.GetExecutingAssembly().Location)};
+                var trayIcon=new Forms.NotifyIcon{Text="轻检 3.4.1",Icon=System.Drawing.Icon.ExtractAssociatedIcon(Assembly.GetExecutingAssembly().Location)};
+                notification=trayIcon;
                 trayIcon.ContextMenu=new Forms.ContextMenu();
                 trayIcon.ContextMenu.MenuItems.Add("打开轻检",delegate{ShowDesktop();});
                 trayIcon.ContextMenu.MenuItems.Add("通知中心",delegate{ShowDesktop();if(win.IsEnabled && !busy && !driverWorking)InboxPage();});
@@ -269,7 +314,7 @@ namespace QingJian
         async void RefreshNotices()
         {
             if(checking || !monitoring)return;
-            if(!display.Alerts){notices.Clear();Txt("InboxText").Text="通知";Show("AlertNotice",false);noticeChanged();return;}
+            if(!display.Alerts){notices.Clear();RefreshToolsText();Show("AlertNotice",false);noticeChanged();return;}
             if(win.WindowState==WindowState.Minimized)return;
             checking=true;noticeChanged();
             var days=display.Age;var low=display.Low;
@@ -300,14 +345,14 @@ namespace QingJian
             if(!monitoring)return;
             if(!display.Alerts || display.Low!=low || display.Age!=days){RefreshNotices();return;}
             notices.Clear();notices.AddRange(result);
-            Txt("InboxText").Text=notices.Count==0?"通知":"通知 "+notices.Count;
-            Btn("AlertNotice").Content=Txt("InboxText").Text;
+            RefreshToolsText();
+            Btn("AlertNotice").Content=notices.Count==0?"通知":"通知 "+notices.Count;
             Show("AlertNotice",notices.Count!=0);
             noticeChanged();
             string summary=String.Join("\n",notices);
-            if(activeMode==2 && win.WindowState!=WindowState.Minimized && trayIcon!=null && summary!="" && summary!=previousNotice && (DateTime.UtcNow-lastAlert).TotalHours>=2)
+            if(activeMode==2 && win.WindowState!=WindowState.Minimized && notification!=null && summary!="" && summary!=previousNotice && (DateTime.UtcNow-lastAlert).TotalHours>=2)
             {
-                try{trayIcon.ShowBalloonTip(7000,"轻检  ·  "+notices.Count+" 条提醒",notices[0],Forms.ToolTipIcon.Info);}
+                try{((Forms.NotifyIcon)notification).ShowBalloonTip(7000,"轻检  ·  "+notices.Count+" 条提醒",notices[0],Forms.ToolTipIcon.Info);}
                 catch{}
                 lastAlert=DateTime.UtcNow;
             }

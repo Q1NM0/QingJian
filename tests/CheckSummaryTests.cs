@@ -104,11 +104,13 @@ namespace QingJian
             d.ctx=new ScanContext(new Options(),CancellationToken.None);
             var selected=new Finding(Category.Junk,"file.tmp","file.tmp","临时文件",1024,DateTime.Now){Recommended=true};
             d.ctx.Add(selected);
-            d.Present();d.ShowResultOverview();d.HealthOverview(summary);
+            d.HealthOverview(summary);
             var w=d.win;
             w.UpdateLayout();
             Check(!Application.Current.Windows.OfType<Window>().Any(x=>x!=w && x.IsVisible),"no popup");
-            Check(d.Get<Grid>("HealthPage").IsVisible && !d.Get<Grid>("Results").IsVisible,"inline page");
+            var priorResults=w.FindName("Results") as Grid;
+            Check(d.Get<Grid>("HealthPage").IsVisible && (priorResults==null || !priorResults.IsVisible),"inline page");
+            if(!partial)Check(priorResults==null,"first health summary defers cleanup view");
             var buttons=All<Button>(w).ToList();
             var contents=All<TextBlock>(w).Where(x=>x.IsVisible).Select(x=>x.Text).ToList();
             Check(contents.Contains(partial?"未评分":"95 分"),"live score independent of stale disk record");
@@ -119,6 +121,7 @@ namespace QingJian
             Check(buttons.Any(x=>Object.Equals(x.Content,"导出摘要")) && buttons.Any(x=>Object.Equals(x.Content,"驱动检测")),"preserve actions");
             Check(d.Get<Button>("HealthRetry").IsVisible,"targeted retry");
             Check(!contents.Contains("磁盘空间"),"healthy rows folded");
+            Check(d.Get<StackPanel>("HealthHealthy").Children.Count==0,"healthy rows created only when opened");
             if(!partial)
             {
                 Check(contents.Any(t=>t.Contains("新增扣分项") && t.Contains("已解决")),"inline comparison");
@@ -164,6 +167,7 @@ namespace QingJian
             }
             Click(d.Get<Button>("HealthCleanup"));w.UpdateLayout();
             Check(d.Get<FrameworkElement>("ResultOverview").IsVisible && !d.Get<Grid>("HealthPage").IsVisible,"show cleanup");
+            Check(d.Get<StackPanel>("HealthHealthy").Children.Count==0 && d.Get<StackPanel>("HealthIssues").Children.Count==0,"health controls released");
             Check(selected.Selected && d.ctx.Results.Contains(selected),"retain selection");
             Click(d.Get<Button>("ResultDone"));w.UpdateLayout();
             Check(d.Get<FrameworkElement>("Overview").IsVisible,"back");
@@ -172,14 +176,14 @@ namespace QingJian
         {
             var summary=Example();summary.Report.Events=0;
             d.ctx=new ScanContext(new Options(),CancellationToken.None);
-            d.Present();d.ShowResultOverview();d.HealthOverview(summary);d.win.UpdateLayout();
+            d.HealthOverview(summary);d.win.UpdateLayout();
             Check(d.Get<TextBlock>("HealthConclusion").Text.StartsWith("正常") && !d.Get<Button>("HealthRetry").IsVisible,"healthy");
             Check(!d.Get<StackPanel>("HealthHealthy").IsVisible && d.Get<Button>("HealthNormal").IsVisible,"fold all normal metrics");
             Capture(d.win,"summary-healthy");
             Click(d.Get<Button>("HealthDone"));d.win.UpdateLayout();
             summary=Example();summary.Report.Memory=97;summary.Report.Free=3;summary.Report.Missing=2;
             d.ctx=new ScanContext(new Options(),CancellationToken.None);
-            d.Present();d.ShowResultOverview();d.HealthOverview(summary);d.win.UpdateLayout();
+            d.HealthOverview(summary);d.win.UpdateLayout();
             Check(d.Get<TextBlock>("HealthConclusion").Text.StartsWith("需要处理") && !d.Get<Button>("HealthNormal").IsVisible,"all four urgent");
             Capture(d.win,"summary-urgent");
             using(var started=new ManualResetEventSlim())

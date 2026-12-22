@@ -58,7 +58,7 @@ namespace QingJian
             int files = chosen.Count(f => f.Category == Category.Junk);
             int keys = chosen.Count(f => f.Category == Category.EmptyKey);
             int records = chosen.Count(f => f.Category == Category.Leftover);
-            int hidden = chosen.Count - shown.Count(f => f.Selected);
+            int hidden = detailRows==null?0:chosen.Count-shown.Count(f=>f.Selected);
             var ui = new Sheet(this, "确认删除 " + chosen.Count.ToString("N0") + " 项？", 620);
             if (hidden > 0) ui.Note("其中 " + hidden.ToString("N0") + " 项在当前筛选范围外，已全部列在下方。", true).Foreground = Paint("#A95208");
             ui.Note("影响预览    ·    "+String.Join("    ",new[]{"低","中","高"}.Select(
@@ -217,7 +217,7 @@ namespace QingJian
             processing = chosen.Count; handled = 0;
             Btn("Stop").Content = "停止后续处理";
             Working("正在逐项复核并处理", "", true);
-            Get<ProgressBar>("Meter").IsIndeterminate = false; Tick(); timer.Start();
+            Get<ProgressBar>("Meter").IsIndeterminate = false; Tick(); StartRefresh();
             Outcome result;
             try { result = await Execute(chosen, ctx.Options.MinAgeDays, cancel.Token); }
             catch(OperationCanceledException){processing=0;Tell("已停止处理。");return;}
@@ -237,7 +237,7 @@ namespace QingJian
             row.Children.Add(mark);
             row.Children.Add(new TextBlock{Text="处理完成",FontWeight=FontWeights.DemiBold,Foreground=ink});
             ui.Add(row);
-            if(SystemParameters.ClientAreaAnimation && !SystemParameters.HighContrast)
+            if(!Economy.LowSpec && SystemParameters.ClientAreaAnimation && !SystemParameters.HighContrast)
                 ui.Dialog.Loaded+=delegate{
                     mark.BeginAnimation(System.Windows.Shapes.Shape.StrokeDashOffsetProperty,
                         new DoubleAnimation(15,0,TimeSpan.FromMilliseconds(260)){FillBehavior=FillBehavior.Stop});
@@ -245,6 +245,7 @@ namespace QingJian
         }
         internal void ApplyCleanupResult(Outcome result,int stopped)
         {
+            DetachResultRows();
             ctx.Results.RemoveAll(f => result.Done.Contains(f));
             batch = true;
             foreach (var item in ctx.Results)
@@ -263,8 +264,8 @@ namespace QingJian
             ctx.Operations.AddRange(result.Notes);
             if (stopped > 0) ctx.Operations.Add("已停止，另有 " + stopped + " 项未处理。");
             processing = 0;
-            Present();
-            ShowResultOverview(stopped>0 || result.Failed.Count>0);
+            resultProcessingIncomplete=stopped>0 || result.Failed.Count>0;
+            PresentResults();
             var ui = new Sheet(this, stopped > 0 ? "清理效果报告    ·    已停止" : "清理效果报告", 580);
             int recycled = result.Done.Count(f => f.Category == Category.Junk);
             if(stopped==0 && result.Done.Count>0 && result.Failed.Count==0)CompletionMark(ui);

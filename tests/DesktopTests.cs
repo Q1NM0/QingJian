@@ -409,7 +409,12 @@ namespace QingJian
                 Click("Back");
                 d.win.Width=856;d.win.Height=610;Pump();Thread.Sleep(100);Pump();Capture("small");
                 Click("OverviewBack");Capture("overview-small");Click("CleanHome");
-                Click("DriverStart");Capture("drivers-small"); Click("DriverBack");
+                Check(d.Get<ListBox>("DriverRows").ItemsSource==null,"driver page released its device list");
+                Click("DriverStart");
+                var readyBy=DateTime.Now.AddSeconds(45);
+                while(!d.Get<Button>("DriverRefresh").IsVisible && DateTime.Now<readyBy){Pump();Thread.Sleep(15);}
+                Check(d.Get<Button>("DriverRefresh").IsVisible,"refreshed devices on second visit");
+                Capture("drivers-small"); Click("DriverBack");
                 Check(d.ctx==null && d.Get<ListBox>("Rows").ItemsSource==null,"released overview results");
                 d.ctx=test;d.Present();Capture("smallresults");
                 var options=new Options{DriveRoots=new[]{@"C:\",@"D:\"}};

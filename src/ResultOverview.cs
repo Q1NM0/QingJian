@@ -23,39 +23,49 @@ namespace QingJian
             return f.Category==Category.Junk?ResultPart.OtherFile:ResultPart.Registry;
         }
 
-        // Non-overlapping projections of the same findings. Drilling down never changes selection.
+        // Keep counters only. A large scan should not allocate another list of findings
+        // for each category while the user is on the summary.
         sealed class ResultGroup
         {
-            internal ResultPart Part;
+            internal readonly ResultPart Part;
             internal int Count;
+            int selected,keys,returned,locked,components;
+            long bytes;
             public string Title {get;private set;}
             public string Note {get;private set;}
             public Geometry Icon {get;private set;}
             public Thickness Divider {get;private set;}
-            internal ResultGroup(IGrouping<ResultPart,Finding> items,int index)
+            internal ResultGroup(ResultPart part){Part=part;}
+            internal void Add(Finding item)
+            {
+                Count++;
+                bytes=checked(bytes+(item.Bytes??0));
+                if(item.Selected)selected++;
+                if(item.Category==Category.EmptyKey)keys++;
+                if(Part!=ResultPart.Registry)return;
+                if(!item.Selectable)locked++;
+                if(item.KeyBadge=="再次出现")returned++;
+                if(item.KeyBadge=="组件保护")components++;
+            }
+            internal void FormatRow(int index)
             {
                 Divider=new Thickness(0,index==0?0:1,0,0);
-                Part=items.Key;Count=items.Count();
                 string drawing;
-                string size=Format.Size(items.Sum(f=>f.Bytes??0));
+                string size=Format.Size(bytes);
                 string count=Count.ToString("N0");
-                int selected=items.Count(f=>f.Selected);
                 Note=count+" 个文件    ·    "+size;
                 switch(Part)
                 {
                     case ResultPart.Recommended:
                         drawing="M11,2 A9,9 0 1 1 10.99,2 M6,11 L10,15 16,8";
                         Title="建议清理";
-                        int keys=items.Count(f=>f.Category==Category.EmptyKey);
                         Note=count+" 项    ·    已选 "+selected.ToString("N0")+" 项"+
                             (keys<Count?"    ·    文件 "+size:"")+(keys>0?"    ·    含 "+keys+" 个空注册表项":"");
                         break;
                     case ResultPart.Registry:
                         drawing="M11,2 L19,5 V11 Q19,16 11,21 Q3,16 3,11 V5Z M7,11 L10,14 15,8";
                         Title=selected>0?"注册表项请仔细核对":"注册表项建议保留";
-                        int returned=items.Count(f=>f.KeyBadge=="再次出现"),locked=items.Count(f=>!f.Selectable);
-                        int components=items.Count(f=>f.KeyBadge=="组件保护");
-                        Note=count+(items.All(f=>f.Category==Category.EmptyKey)?" 个空项":" 个注册表项")+
+                        Note=count+(keys==Count?" 个空项":" 个注册表项")+
                             (returned>0?"    ·    "+returned+" 项再次出现":"")+(components>0?"    ·    "+components+" 项受组件保护":"")+
                             (locked>0 && returned+components==0?"    ·    "+locked+" 项仅供查看":"")+
                             (selected>0?"    ·    手动已选 "+selected+" 项":"    ·    不自动勾选");
@@ -120,7 +130,6 @@ namespace QingJian
                 {
                     Finding next;
                     if(!changes.TryGetValue(ctx.Results[i],out next))continue;
-                    ctx.Results[i].PropertyChanged-=Changed;
                     ctx.Results[i]=next;
                 }
                 notice="已复查 "+changes.Count+" 个    ·    可供勾选 "+available+" 个    ·    仍占用 "+held+
@@ -130,7 +139,7 @@ namespace QingJian
             catch(Exception){notice="未能完成复查，原列表未变。请核对保护名单和数据目录后重试。";}
             finally{checkingFiles=false;Idle();}
             if(closeAfterCheck){closeAfterCheck=false;win.Close();return;}
-            Present();ShowResultOverview();
+            PresentResults();
             Txt("ResultScope").Text+="    ·    "+notice;
         }
 
@@ -139,20 +148,10 @@ namespace QingJian
             OpenResultGroup(null);
         }
 
-        void ResetResultFilter(ResultGroup group)
-        {
-            batch=true;
-            resultGroup=group;
-            tab=group==null?0:GroupTab;
-            location=null;Search.Clear();
-            batch=false;
-            Filter();
-        }
         void OpenResultGroup(ResultGroup group)
         {
             if(ctx==null || busy)return;
-            Show("ResultOverview",false);Show("ResultDetails",true);
-            ResetResultFilter(group);
+            PresentDetails(group);
         }
 
         internal void ShowResultOverview(bool incomplete)
@@ -163,18 +162,31 @@ namespace QingJian
 
         internal void ShowResultOverview()
         {
-            if(ctx==null || busy || Btn("ReturnSummary").Visibility!=Visibility.Visible)return;
-            if(tab!=0 || location!=null || Search.Text.Length!=0)ResetResultFilter(null);
+            if(ctx==null || busy || IsFileAnalysis())return;
+            DetachResultRows();
             Show("ResultDetails",false);Show("ResultOverview",true);
-            var items=ctx.Results.GroupBy(ResultPartFor).OrderBy(g=>g.Key).Select((g,i)=>new ResultGroup(g,i)).ToArray();
+            int rec=0,selected=0,manual=0,keys=0;
+            long bytes=0;
+            var groups=new ResultGroup[(int)ResultPart.Personal+1];
+            foreach(var item in ctx.Results)
+            {
+                var part=ResultPartFor(item);
+                int index=(int)part;
+                if(groups[index]==null)groups[index]=new ResultGroup(part);
+                groups[index].Add(item);
+                if(part==ResultPart.Recommended)rec++;
+                if(!item.Selected)continue;
+                selected++;
+                if(part!=ResultPart.Recommended)manual++;
+                if(item.Category==Category.EmptyKey || item.Category==Category.Leftover)keys++;
+                bytes=checked(bytes+(item.Bytes??0));
+            }
+            var items=groups.Where(g=>g!=null).ToArray();
+            for(int i=0;i<items.Length;i++)items[i].FormatRow(i);
             Get<ItemsControl>("ResultGroups").ItemsSource=items;
             SizeResultGroups();
             Show("GroupCard",items.Length>0);
             Get<ScrollViewer>("ResultScroll").ScrollToTop();
-            int rec=ctx.Results.Count(f=>f.AutoPick),selected=ctx.Results.Count(f=>f.Selected);
-            int manual=ctx.Results.Count(f=>f.Selected && !f.AutoPick);
-            int keys=ctx.Results.Count(f=>f.Selected && (f.Category==Category.EmptyKey || f.Category==Category.Leftover));
-            long bytes=ctx.Results.Where(f=>f.Selected).Sum(f=>f.Bytes??0);
             string picked="已选 "+selected.ToString("N0")+" 项"+(bytes>0?"    ·    文件 "+Format.Size(bytes):"");
             bool processed=ctx.Operations.Count!=0;
             string warning=ctx.Cancelled?"扫描已停止":ctx.Incomplete?"部分扫描未完成":

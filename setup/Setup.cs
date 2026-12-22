@@ -18,7 +18,7 @@ using Microsoft.Win32.SafeHandles;
 
 [assembly: AssemblyTitle("轻检安装助手")]
 [assembly: AssemblyProduct("轻检安装助手")]
-[assembly: AssemblyVersion("3.4.0.0")]
+[assembly: AssemblyVersion("3.4.1.0")]
 [assembly: ComVisible(false)]
 
 namespace QingJianSetup
@@ -479,6 +479,9 @@ namespace QingJianSetup
                 if(!images.TryGetValue(current.Hashes[0],out image))
                     images[current.Hashes[0]]=image=Assembly.ReflectionOnlyLoad(current.Files[0]);
             var resource=image.GetManifestResourceInfo("Main.xaml");
+            var layout=image.GetManifestResourceInfo("QingJian.g.resources");
+            if(layout==null || (layout.ResourceLocation&ResourceLocation.Embedded)==0)
+                throw new IOException("新版缺少预编译界面资源。");
             if(image.EntryPoint==null || resource==null || (resource.ResourceLocation&ResourceLocation.Embedded)==0)
                 throw new IOException("新版程序入口或界面资源不完整。");
             using(var stream=image.GetManifestResourceStream("Main.xaml"))

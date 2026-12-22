@@ -18,7 +18,7 @@ using Microsoft.Win32;
 [assembly: AssemblyTitle("轻检")]
 [assembly: AssemblyDescription("电脑维护助手")]
 [assembly: AssemblyProduct("轻检")]
-[assembly: AssemblyVersion("3.4.0.0")]
+[assembly: AssemblyVersion("3.4.1.0")]
 [assembly: System.Runtime.InteropServices.ComVisible(false)]
 
 namespace QingJian
@@ -28,6 +28,7 @@ namespace QingJian
         [STAThread]
         static void Main(string[] args)
         {
+            StartupTiming.Start();
             if(args.Length>0 && args[0]==TraceHost.Switch)
             {
                 if(Admin())TraceHost.Worker(args,RegistryTrace.Run);
@@ -76,7 +77,7 @@ namespace QingJian
 
         internal readonly Window win;
         readonly Options opt = new Options();
-        readonly DispatcherTimer timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(110) };
+        readonly DispatcherTimer timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(Economy.LowSpec?250:110) };
         internal ScanContext ctx;
         CancellationTokenSource cancel;
         bool busy, batch, closeAfterCheck, checkingFiles;
@@ -85,11 +86,15 @@ namespace QingJian
         const int Picked = 5;
         readonly string[] tabNames = { "AllTab", "JunkTab", "EmptyTab", "LeftTab", "PersonalTab", "PickedTab" };
         readonly string[] filters = { "全部", "垃圾文件", "空注册表项", "卸载残留", "文件分析", "已选" };
-        internal T Get<T>(string name) where T:class { return (T)win.FindName(name); }
+        internal T Get<T>(string name) where T:class { return (T)ResolveControl(name); }
         Button Btn(string id) { return Get<Button>(id); }
         TextBlock Txt(string id) { return Get<TextBlock>(id); }
         CheckBox Box(string id) { return Get<CheckBox>(id); }
-        void Show(string id, bool show) { Get<UIElement>(id).Visibility = show ? Visibility.Visible : Visibility.Collapsed; }
+        void Show(string id,bool show)
+        {
+            var element=show?Get<UIElement>(id):win.FindName(id) as UIElement;
+            if(element!=null)element.Visibility=show?Visibility.Visible:Visibility.Collapsed;
+        }
         static Brush Paint(string color) { return Tint(color); }
         void ActionOf(string id, Action act) { Btn(id).Click += delegate { act(); }; }
         ListBox Rows { get { return Get<ListBox>("Rows"); } }
@@ -98,8 +103,7 @@ namespace QingJian
         internal Desktop()
         {
             night=PreferredNight();
-            using (Stream stream = Assembly.GetExecutingAssembly().GetManifestResourceStream("Main.xaml"))
-                win = LoadWindow(stream);
+            win=(Window)Application.LoadComponent(new Uri("/Shell.xaml",UriKind.Relative));
             SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext(win.Dispatcher));
             Rect area = SystemParameters.WorkArea;
             win.MinHeight = Math.Min(win.MinHeight, area.Height);
@@ -112,6 +116,7 @@ namespace QingJian
                 ((Grid)win.Content).LayoutTransform = new ScaleTransform(scale, scale);
             }
             if (area.Height < 735) win.WindowState = WindowState.Maximized;
+            InitWindowSession();
             win.Closing += delegate(object sender, CancelEventArgs e) {
                 if (driverWorking)
                 {
@@ -125,25 +130,27 @@ namespace QingJian
                 if (cancel != null) cancel.Cancel();
                 e.Cancel = true;
             };
-            ActionOf("Start", Scan); ActionOf("Again", delegate { RunScan(ctx.Options.Folder,ctx.Options.MultiDrive,false,ctx.Options.SystemOnly); }); ActionOf("Back", ToHome);
-            ActionOf("FullStart", delegate { RunScan(null,true); });
-            ActionOf("ChooseDrives", ChooseDrives);
-            ActionOf("DiskFilter", ChooseLocation);
-            foreach (string id in new[] { "Junk", "Empty", "Left" })
-                Box(id).Click += delegate { ReadScope(); };
-            ActionOf("Prefs", Preferences); ActionOf("Rules", Rules);
-            ActionOf("Recovery", Recovery); ActionOf("Bin", OpenBin);
-            ActionOf("Storage", Toolbox); ActionOf("Tools", Toolbox);
-            InitDrivers();
+            ActionOf("Prefs", Preferences);ActionOf("Recovery", Recovery);ActionOf("Tools", Toolbox);
+            ActionOf("DriverStart",delegate{OpenDriverPage(false);});
             InitOverview();
-            InitResultOverview();
             InitPageMotion();
             InitShell();
-            ActionOf("Folder", Folder);
-            ActionOf("Stop", delegate {
-                if (cancel != null) cancel.Cancel();
-                Btn("Stop").IsEnabled = false; Btn("Stop").Content = "正在停止…";
-            });
+            timer.Tick+=delegate{Tick();};
+        }
+        void InitScanHome()
+        {
+            ActionOf("Start",Scan);
+            ActionOf("FullStart",delegate{RunScan(null,true);});
+            ActionOf("ChooseDrives",ChooseDrives);
+            foreach(string id in new[]{"Junk","Empty","Left"})Box(id).Click+=delegate{ReadScope();};
+            ActionOf("Rules",Rules); ActionOf("Bin",OpenBin); ActionOf("Storage",Toolbox); ActionOf("Folder",Folder);
+            ReadScope();
+        }
+        void InitResultActions()
+        {
+            ActionOf("Again",delegate{RunScan(ctx.Options.Folder,ctx.Options.MultiDrive,false,ctx.Options.SystemOnly);});
+            ActionOf("Back", ToHome);
+            ActionOf("DiskFilter", ChooseLocation);
             ActionOf("Suggested", delegate { Pick(ctx.Results, f => f.AutoPick); });
             ActionOf("ByKind", PickByType);
             ActionOf("None", delegate { Pick(ctx.Results, f => false); });
@@ -188,8 +195,6 @@ namespace QingJian
                 if (e.Key == Key.Space) { e.Handled = true; item.Selected = !item.Selected; }
                 if (e.Key == Key.Enter) { e.Handled = true; Details(item); }
             };
-            timer.Tick += delegate { Tick(); };
-            ReadScope();
         }
 
         void ReadScope()
@@ -208,16 +213,15 @@ namespace QingJian
         {
             if(busy || ctx==null)return;
             resultProcessingIncomplete=false;
-            resultGroup=null;
-            Get<ItemsControl>("ResultGroups").ItemsSource=null;
-            foreach(var row in ctx.Results)row.PropertyChanged-=Changed;
+            DetachResultRows();
+            var groups=win.FindName("ResultGroups") as ItemsControl;
+            if(groups!=null)groups.ItemsSource=null;
             ctx=null;
-            Rows.ItemsSource=null;
-            shown=new List<Finding>();
         }
         void ToHome()
         {
-            if(Get<Grid>("DriverPage").IsVisible){Show("DriverPage",false);Show("DriverNav",false);Overview(false);}
+            ReleaseScanView();
+            if(OnScreen("DriverPage")){ReleaseDriverRows();Show("DriverPage",false);Show("DriverNav",false);Overview(false);}
             Show("Results", false); Show("Home", true);
             ReadScope(); UpdateDrives();
         }
@@ -226,10 +230,10 @@ namespace QingJian
         {
             busy = true;
             Btn("OverviewBack").IsEnabled=false;
-            Get<UIElement>("Home").IsEnabled = Get<UIElement>("Results").IsEnabled = false;
+            EnableScanPages(false);
             Get<UIElement>("Toolbar").IsEnabled = false;
             var meter = Get<ProgressBar>("Meter");
-            meter.IsIndeterminate = true;
+            meter.IsIndeterminate = CanRefresh;
             Txt("Status").Text = title; Txt("Phase").Text = subtitle;
             Show("Stop", interruptible); Btn("Stop").IsEnabled = true;
             Show("Progress", true);
@@ -237,11 +241,11 @@ namespace QingJian
 
         void Idle()
         {
-            timer.Stop(); Get<ProgressBar>("Meter").IsIndeterminate = false;
+            timer.Stop();refreshPaused=false;Get<ProgressBar>("Meter").IsIndeterminate = false;
             if (cancel != null) { cancel.Dispose(); cancel = null; }
             busy = false;
             Btn("OverviewBack").IsEnabled=true;
-            Get<UIElement>("Home").IsEnabled = Get<UIElement>("Results").IsEnabled = true;
+            EnableScanPages(true);
             Get<UIElement>("Toolbar").IsEnabled = true;
             Show("Progress", false);
         }
@@ -260,12 +264,11 @@ namespace QingJian
             {
                 Txt("Status").Text = (ctx.Paused ? "已暂停 · " : "正在检查 · ") + ctx.Label;
                 Txt("Phase").Text = String.Format("已检查 {0:N0} 处     ·     发现 {1:N0} 项     ·     跳过 {2:N0} 处", ctx.Visited, ctx.Found, ctx.Skipped);
-                int elapsed=(int)ctx.Seconds;
                 Txt("ScanRate").Text=ctx.Rate(ctx.Visited,estimateSeconds);
-                if(estimateSeconds>0)
+                if(ctx.ProgressPercent>=0)
                 {
                     Get<ProgressBar>("Meter").IsIndeterminate=false;
-                    Get<ProgressBar>("Meter").Value=Math.Min(97,100.0*elapsed/estimateSeconds);
+                    Get<ProgressBar>("Meter").Value=ctx.ProgressPercent;
                 }
             }
         }
@@ -274,7 +277,7 @@ namespace QingJian
         internal async void RunScan(string folder, bool full = false,bool health=false,bool systemOnly=false)
         {
             if (busy || driverWorking) return;
-            if(Get<Grid>("DriverPage").IsVisible)ToHome();
+            if(OnScreen("DriverPage"))ToHome();
             Overview(false);
             ReadScope();
             if (!health && !full && folder == null && !Btn("Start").IsEnabled) {ToHome();return;}
@@ -303,8 +306,7 @@ namespace QingJian
             ctx = new ScanContext(config, cancel.Token);
             ctx.UseCache = true;
             string estimateKey=folder!=null?null:health?"health":systemOnly?"system":full?"full-"+String.Concat(config.DriveRoots.Select(x=>x[0])):"quick";
-            estimateSeconds=0;
-            if(estimateKey!=null)Int32.TryParse(SafeStore.Read("duration-"+estimateKey+".txt"),out estimateSeconds);
+            estimateSeconds=ctx.LoadEstimate(estimateKey);
             if (full && preferred != null && !systemOnly)
             {
                 foreach (string root in preferred.Except(config.DriveRoots, StringComparer.OrdinalIgnoreCase))
@@ -328,7 +330,7 @@ namespace QingJian
             Show("PauseScan",true);
             Show("ScanRate",true);
             Tick();
-            timer.Start();
+            StartRefresh();
             string summary=null;
             var report=health?new CheckSummary():null;
             try
@@ -344,33 +346,71 @@ namespace QingJian
                 }
                 if(estimateKey!=null && !ctx.Cancelled && !ctx.Incomplete)
                 {
-                    try{SafeStore.Write("duration-"+estimateKey+".txt",Math.Max(1,(int)Math.Ceiling(ctx.Seconds)).ToString());}catch{}
+                    ctx.SaveEstimate(estimateKey,ctx.Visited);
                 }
             }
             catch(OperationCanceledException){ctx.Cancelled=true;}
             catch (Exception ex) { ctx.Incomplete = true; ctx.Skip("扫描任务", ex.Message); }
             finally { checkingFiles=false;pause.Click-=toggle; Show("PauseScan",false); Show("ScanRate",false); Idle(); }
             if(closeAfterCheck){closeAfterCheck=false;win.Close();return;}
-            Present();
-            ShowResultOverview();
             if(summary!=null)HealthOverview(report);
+            else PresentResults();
+        }
+
+        bool IsFileAnalysis()
+        {
+            var o=ctx.Options;
+            return o.Folder!=null || (o.MultiDrive && !o.Junk && !o.EmptyKey && !o.Leftover);
+        }
+
+        internal void PresentResults()
+        {
+            if(IsFileAnalysis()){Present();return;}
+            Overview(false);
+            Show("Home",false);
+            Show("Results",true);
+            ShowResultOverview();
+        }
+
+        // Only a visible detail list needs item-level selection notifications.
+        // Keep a reference to the bound collection so replacing ctx cannot
+        // leave handlers attached to the previous check.
+        List<Finding> detailRows;
+        void DetachResultRows()
+        {
+            if(detailRows==null)return;
+            var previous=detailRows;
+            detailRows=null;
+            Rows.ItemsSource=null;
+            var changed=new PropertyChangedEventHandler(Changed);
+            foreach(var row in previous)row.PropertyChanged-=changed;
+            shown=new List<Finding>();
+            resultGroup=null;
+            tab=0;
+            location=null;
+            Search.Clear();
         }
 
         internal void Present()
         {
+            PresentDetails(null);
+        }
+
+        void PresentDetails(ResultGroup group)
+        {
+            DetachResultRows();
             Overview(false);
             batch = true;
-            tab = 0;
+            resultGroup=group;
+            tab = group==null?0:GroupTab;
             location = null;
             Search.Clear();
             batch = false;
-            foreach (var item in ctx.Results)
-            {
-                item.PropertyChanged -= Changed;
-                item.PropertyChanged += Changed;
-            }
+            detailRows=ctx.Results;
+            var changed=new PropertyChangedEventHandler(Changed);
+            foreach (var item in detailRows)item.PropertyChanged+=changed;
             Show("Home", false); Show("Results", true);
-            bool personal = ctx.Options.Folder != null || (ctx.Options.MultiDrive && !ctx.Options.Junk && !ctx.Options.EmptyKey && !ctx.Options.Leftover);
+            bool personal = IsFileAnalysis();
             Show("ReturnSummary",!personal);
             Show("ResultOverview",false);
             Show("ResultDetails",true);
@@ -411,11 +451,12 @@ namespace QingJian
         static bool Has(string text, string q) { return text.IndexOf(q, StringComparison.OrdinalIgnoreCase) >= 0; }
         void Filter()
         {
-            if (ctx == null) return;
+            // A deferred refresh of the Selected tab may run after navigation.
+            if (ctx == null || detailRows!=ctx.Results) return;
             string q = Search.Text.Trim();
             Txt("Summary").Text=tab==GroupTab?resultGroup.Title+"    ·    "+resultGroup.Count.ToString("N0")+" 项":resultHeading;
             Btn("DiskFilter").Content = location == null ? "全部位置  ▾" : location.Substring(0,1) + " 盘  ▾";
-            shown = ctx.Results.Where(f =>
+            shown = tab==0 && location==null && q=="" ? detailRows : detailRows.Where(f =>
                 (tab == GroupTab ? ResultPartFor(f)==resultGroup.Part :
                     tab == 0 || tab == Picked && f.Selected || tab < Picked && tab == 1 + (int)f.Category) &&
                 (location == null || f.Path.StartsWith(location,StringComparison.OrdinalIgnoreCase)) &&
@@ -448,6 +489,7 @@ namespace QingJian
             batch = true;
             foreach (Finding item in targets) item.Selected = mark(item);
             batch = false;
+            if(detailRows==null)return;
             if (tab == Picked) Filter(); else UpdateCount();
         }
 

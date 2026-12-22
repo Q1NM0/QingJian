@@ -83,13 +83,13 @@ namespace QingJian
             }
             catch(Exception ex){Tell("部分路径未能加入名单。请核对保护名单和注册表忽略名单。\n"+ex.Message);}
             var ignored=RegistryIgnore.Load();
+            // The unfiltered list can be bound directly to ctx.Results.
+            DetachResultRows();
             int count=ctx.Results.RemoveAll(f=>f.Category==Category.EmptyKey || f.Category==Category.Leftover?
                 ignored.Contains(f.Path):SafeStore.IsProtected(f.Path));
             if(count!=0)
-            {
                 ctx.Operations.Add("按保护或忽略名单移出 "+count+" 项，未执行清理。");
-                Present();
-            }
+            Present();
         }
     }
 }

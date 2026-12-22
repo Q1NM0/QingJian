@@ -123,7 +123,7 @@ namespace QingJian
                     var dialog=new SaveFileDialog {Filter="离线网页 (*.html)|*.html",DefaultExt=".html",Title="导出本机配置",
                         FileName="轻检-电脑配置-"+when.ToString("yyyyMMdd-HHmmss")+".html",OverwritePrompt=true};
                     if(dialog.ShowDialog(ui.Dialog)!=true)return;
-                    try {MachineHealth.Save(dialog.FileName,current,when);Tell("已导出电脑配置，请先核对内容再分享。");}
+                    try {MachineHealth.Save(dialog.FileName,current,when);ui.Hint("已导出电脑配置，请先核对内容再分享。");}
                     catch(Exception ex){Tell("报告未能保存。\n"+ex.Message);}
                 });
                 save.IsEnabled=false;

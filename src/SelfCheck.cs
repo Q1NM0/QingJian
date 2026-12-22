@@ -124,6 +124,12 @@ namespace QingJian
             if(info==null && !running && version<new Version(3,3,0,0))return;
             if(info==null || (info.ResourceLocation&ResourceLocation.Embedded)==0)
                 throw new IOException("界面资源不完整。");
+            if(version>=new Version(3,4,1,0))
+            {
+                var compiled=app.GetManifestResourceInfo(identity.Name+".g.resources");
+                if(compiled==null || (compiled.ResourceLocation&ResourceLocation.Embedded)==0)
+                    throw new IOException("缺少预编译界面资源。");
+            }
             using(var source=app.GetManifestResourceStream("Main.xaml"))
             using(var reader=XmlReader.Create(source,new XmlReaderSettings{
                 DtdProcessing=DtdProcessing.Prohibit,XmlResolver=null,MaxCharactersInDocument=4*1024*1024}))
@@ -160,6 +166,9 @@ namespace QingJian
         {
             if(busy || driverWorking || reviewOnly)return;
             var ui=new Sheet(this,"轻检自检",570);
+            ui.Note("运行性能",true);
+            ui.Note(StartupTiming.Snapshot());
+            ui.Note("首屏从程序入口计至主窗口首次绘制。工作集是当前驻留内存，私有内存是进程独占的提交量，两项不能相加。打开此页时读取一次。");
             ui.Note("主程序    "+ReleaseFeed.Current.ToString(3),true);
             try{ui.Note(ProgramUpdate.InspectLocal());}
             catch{ui.Note("未能核对程序或安装记录。请核实本机位置，必要时使用原发布的安装包修复。");}

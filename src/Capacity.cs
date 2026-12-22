@@ -32,7 +32,7 @@ namespace QingJian
             }
             return all.OrderBy(x=>x.Time).ToList();
         }
-        internal static List<Capacity> Sample(bool save)
+        internal static List<Capacity> Sample(bool save,string expectedDirectory=null)
         {
             var now=DateTime.UtcNow;
             var data=Load().Where(x=>(now-x.Time).TotalDays<60).ToList();
@@ -54,8 +54,10 @@ namespace QingJian
             }
             if(save)try
             {
-                SafeStore.Write("disks-v3.tsv",String.Join("\n",data.OrderByDescending(d=>d.Time).Take(2400)
-                    .Select(d=>String.Join("\t",d.Root,d.Time.Ticks,d.Free,d.Total))));
+                lock(SafeStore.gate)
+                    if(expectedDirectory==null || expectedDirectory==SafeStore.Data)
+                        SafeStore.Write("disks-v3.tsv",String.Join("\n",data.OrderByDescending(d=>d.Time).Take(2400)
+                            .Select(d=>String.Join("\t",d.Root,d.Time.Ticks,d.Free,d.Total))));
             }
             catch{}
             return visible;
@@ -103,9 +105,20 @@ namespace QingJian
             canvas.ToolTip="可用空间    最低 "+Format.Size(min)+"    最高 "+Format.Size(max);
             return canvas;
         }
-        void FillDisks()
+        bool sampling;
+        async void FillDisks()
         {
-            var list=Capacity.Sample(monitoring);
+            if(sampling || !monitoring || !CanRefresh || activeMode==0)return;
+            sampling=true;
+            List<Capacity> list;
+            try
+            {
+                string data=SafeStore.Data;
+                list=await System.Threading.Tasks.Task.Run(()=>Capacity.Sample(true,data));
+                if(!monitoring || !CanRefresh || activeMode==0 || SafeStore.Data!=data)return;
+            }
+            catch{return;}
+            finally{sampling=false;}
             var low=list.GroupBy(x=>x.Root).Select(g=>g.Last())
                 .Where(x=>100.0*x.Free/x.Total<display.Low).OrderBy(x=>x.Free/(double)x.Total).ToList();
             Show("DiskNotice",display.Alerts && low.Count>0);

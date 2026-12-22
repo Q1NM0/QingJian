@@ -221,6 +221,9 @@ namespace QingJian
             catch (OperationCanceledException) { Cancelled = true; }
             finally
             {
+                // A cancellation or a nested failure can bypass FinishFileIndex.
+                // Never commit partial data or retain its buffers in the results page.
+                if(memo!=null){memo.Dispose();memo=null;}
                 seen=null;ignored=null;
                 ApplyReviewedSelection();
             }

@@ -71,12 +71,21 @@ namespace QingJian
         {
             try
             {
-                if(!changed || !progress.UseCache)return;
-                var data=Encoding.ASCII.GetBytes(String.Join("\n",order.Select(key=>key+known[key])));
+                if(!changed || !progress.UseCache || progress.Token.IsCancellationRequested)return;
+                // Fixed-width ASCII rows, same on-disk representation without a
+                // concatenated UTF-16 string or temporary copies of each row.
+                var data=new byte[order.Count*129-1];
+                int offset=0;
+                foreach(var key in order)
+                {
+                    if(offset>0)data[offset++]=(byte)'\n';
+                    offset+=Encoding.ASCII.GetBytes(key,0,64,data,offset);
+                    offset+=Encoding.ASCII.GetBytes(known[key],0,64,data,offset);
+                }
                 SafeStore.Write(Name,Convert.ToBase64String(ProtectedData.Protect(data,purpose,DataProtectionScope.CurrentUser)));
             }
             catch(Exception){} // An unwritable cache must never invalidate scan results.
-            finally{changed=false;known.Clear();order.Clear();buffers.Clear();}
+            finally{changed=false;known.Clear();order.Clear();buffers.Clear();sampleBuffer=null;}
         }
 
         static string Hex(byte[] data) {return BitConverter.ToString(data).Replace("-","");}
@@ -91,9 +100,11 @@ namespace QingJian
             using(var sha=new SHA256Cng())return Hex(sha.ComputeHash(Encoding.Unicode.GetBytes(text)));
         }
 
+        byte[] sampleBuffer;
         string Fingerprint(FileStream input)
         {
-            var data=new byte[Sample];
+            // Sampling is serial and each read fills all three blocks.
+            var data=sampleBuffer??(sampleBuffer=new byte[Sample]);
             for(int position=0;position<3;position++)
             {
                 progress.Checkpoint();
@@ -185,8 +196,15 @@ namespace QingJian
                 queue.Any(x=>x.Path[0]!=queue[0].Path[0]))
             {
                 var drives=queue.GroupBy(e=>Char.ToUpperInvariant(e.Path[0]));
+                var serial=new object();
                 Parallel.ForEach(drives,new ParallelOptions{MaxDegreeOfParallelism=workers,CancellationToken=progress.Token},
-                    drive=>{foreach(var item in drive)compute(item);});
+                    drive=>{
+                        // Respect a pressure change within a long same-size group.
+                        // In-flight reads finish normally, new work becomes serial.
+                        foreach(var item in drive)
+                            if(progress.ActiveWorkers>1)compute(item);
+                            else lock(serial)compute(item);
+                    });
             }
             else foreach(var entry in queue)compute(entry);
             foreach(var entry in queue)
@@ -206,7 +224,7 @@ namespace QingJian
         string Digest(FileStream stream,ScanControl progress)
         {
             byte[] buffer;
-            lock(buffers)buffer=buffers.Count==0?new byte[128*1024]:buffers.Pop();
+            lock(buffers)buffer=buffers.Count==0?new byte[Economy.LowSpec?64*1024:128*1024]:buffers.Pop();
             try{return Digest(stream,progress,buffer);}
             finally{lock(buffers)buffers.Push(buffer);}
         }

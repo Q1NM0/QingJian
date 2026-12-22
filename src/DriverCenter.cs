@@ -77,10 +77,10 @@ namespace QingJian
 
         void InitDrivers()
         {
-            ActionOf("DriverStart",delegate {OpenDriverPage(false);});
             ActionOf("DriverBack",delegate {
                 if(driverWorking)return;
                 if(reviewOnly){win.Close();return;}
+                ReleaseDriverRows();
                 if(wasOverview){Overview(true);return;}
                 Show("DriverPage",false);Show("DriverNav",false);Show("Toolbar",true);Show("OverviewBack",true);
                 if(healthBeforeDriver!=null){HealthOverview(healthBeforeDriver);healthBeforeDriver=null;return;}
@@ -114,11 +114,24 @@ namespace QingJian
             }));
         }
 
+        internal void ReleaseDriverRows()
+        {
+            if(driverWorking)return;
+            var rows=win.FindName("DriverRows") as ListBox;
+            if(rows==null)return;
+            driverTab=0;driverComplete=false;inventoryWhen=DateTime.MinValue;
+            machineRows.Clear();offers.Clear();requestedUpdates.Clear();
+            DriverSearchBox.Clear();
+            rows.ItemsSource=null;
+            // Retain the restart warning and the recent diagnostic text only.
+            if(driverHistory.Count>80)driverHistory.RemoveRange(0,driverHistory.Count-80);
+        }
+
         internal void OpenDriverPage(bool only)
         {
             if(busy || driverWorking || Get<Grid>("DriverPage").IsVisible)return;
             reviewOnly=only;
-            wasResults=Get<Grid>("Results").Visibility==Visibility.Visible;
+            wasResults=OnScreen("Results");
             wasOverview=Get<UIElement>("Overview").Visibility==Visibility.Visible;
             healthBeforeDriver=activeHealth;
             Overview(false);
@@ -147,7 +160,7 @@ namespace QingJian
                 if(driverCts!=null)driverCts.Dispose();
                 driverCts=null;
             }
-            Show("DriverMeter",active);Get<ProgressBar>("DriverMeter").IsIndeterminate=active;
+            Show("DriverMeter",active);Get<ProgressBar>("DriverMeter").IsIndeterminate=active && CanRefresh;
             Show("DriverSearch",!active);Show("DriverRefresh",!active);Show("DriverCancel",active);
             Btn("DriverCancel").Content=install?"停止后续更新":"停止检查";
             Btn("DriverCancel").IsEnabled=true;
@@ -232,6 +245,7 @@ namespace QingJian
 
         internal void DisplayDriverData(InventoryResult local,List<DriverOffer> found,bool complete)
         {
+            Get<Grid>("DriverPage");
             offers.Clear();machineRows.Clear();driverComplete=complete && local.Complete;
             var linked=new HashSet<DeviceDriver>();
             var enabled=new HashSet<DeviceDriver>();

@@ -289,6 +289,8 @@ namespace QingJian
             if(busy || driverWorking || reviewOnly)return;
             var ui=new Sheet(this,"更新日志与版本历史",650);
             ui.Note("本机版本 "+ReleaseFeed.Current.ToString(3)+"    ·    随程序附带的发布记录");
+            ui.Note("3.4.1    更快打开，更少占用",true);
+            ui.Note("先显示首页，工具和明细按需加载。扫描会按负载调整速度并估算剩余时间。窗口自动记住大小与位置，最小化时暂停界面刷新。打开设置可查看本次启动耗时和内存。");
             ui.Note("3.4.0    清理预演与健康趋势",true);
             ui.Note("看看哪些软件占用空间，按目标生成方案，确认前先看影响和恢复条件。体检支持周、月趋势和跳过项复查。显卡驱动可按需查厂商来源。全部工具支持切换模式、拖动排序，清理规则可以单独更新。");
             ui.Note("3.3.0    体检对比与局部复查",true);

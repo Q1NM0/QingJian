@@ -118,7 +118,7 @@ namespace QingJian
                                 FileInfo file = (FileInfo)entry;
                                 bool recommended;
                                 string label;
-                                string key;
+                                ScanMemo.Key key;
                                 if(context.SkipKnown(file,scope.Label,cutoff,out key))continue;
                                 if (!Eligible(scope, file, cutoff, out recommended, out label)){context.StoreMiss(key);continue;}
                                 var result = new Finding(Category.Junk, file.Name, file.FullName,

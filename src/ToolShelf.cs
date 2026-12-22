@@ -92,9 +92,7 @@ namespace QingJian
             RegisterTool("RulesUpdate","清理规则更新","单独核对与更新应用规则","更新","shield",RulesUpdatePage,"签名 深度缓存");
             RegisterTool("UpdateNetwork","更新连接诊断","检测更新站和下载连接","更新","network",UpdateDiagnosticsPage);
             RegisterTool("HelpFile","使用说明","查看当前版本的操作指南","更新","report",Guide);
-            LoadShelf();InitLibraryActions();
-            ActionOf("EditShelf",EditShelf);
-            ActionOf("GlobalSearch",SearchTools);
+            LoadShelf();
             win.PreviewKeyDown+=delegate(object sender,KeyEventArgs e){
                 if(e.Key==Key.K && Keyboard.Modifiers==ModifierKeys.Control && !busy && !driverWorking && !reviewOnly && win.IsEnabled)
                 {
@@ -138,6 +136,16 @@ namespace QingJian
                 default:return "M5,3 H15 L19,7 V21 H5 Z M9,10 H15 M9,14 H15";
             }
         }
+        readonly Dictionary<string,Geometry> glyphs=new Dictionary<string,Geometry>();
+        Geometry Glyph(string icon)
+        {
+            Geometry cached;
+            if(!glyphs.TryGetValue(icon,out cached))
+            {
+                cached=Geometry.Parse(Symbol(icon));cached.Freeze();glyphs.Add(icon,cached);
+            }
+            return cached;
+        }
         void PaintTile(ToolEntry t)
         {
             t.Button.Height=92;t.Button.Margin=new Thickness(7,0,7,13);
@@ -145,7 +153,7 @@ namespace QingJian
             t.Button.Style=(Style)win.FindResource("ShelfButton");
             var content=new DockPanel{VerticalAlignment=VerticalAlignment.Center};
             var ink=AccentColor(false);
-            var icon=new System.Windows.Shapes.Path{Data=Geometry.Parse(Symbol((string)t.Button.Tag)),Stroke=new SolidColorBrush(ink),StrokeThickness=1.8,
+            var icon=new System.Windows.Shapes.Path{Data=Glyph(t.Icon),Stroke=new SolidColorBrush(ink),StrokeThickness=1.8,
                 Width=24,Height=24,StrokeLineJoin=PenLineJoin.Round,StrokeEndLineCap=PenLineCap.Round,StrokeStartLineCap=PenLineCap.Round};
             content.Children.Add(new Border{Width=44,Height=44,CornerRadius=new CornerRadius(13),Margin=new Thickness(0,0,14,0),
                 Background=new SolidColorBrush(Color.FromArgb(night?(byte)29:(byte)21,ink.R,ink.G,ink.B)),Child=icon});
@@ -159,7 +167,7 @@ namespace QingJian
             t.Button.Style=(Style)win.FindResource("Quiet");t.Button.Height=80;
             t.Button.Margin=new Thickness(3,0,3,0);t.Button.Padding=new Thickness(4);
             var body=new StackPanel{HorizontalAlignment=HorizontalAlignment.Center};
-            body.Children.Add(new System.Windows.Shapes.Path{Data=Geometry.Parse(Symbol((string)t.Button.Tag)),
+            body.Children.Add(new System.Windows.Shapes.Path{Data=Glyph(t.Icon),
                 Stroke=(Brush)win.FindResource("FocusAccent"),StrokeThickness=1.8,StrokeLineJoin=PenLineJoin.Round,
                 StrokeStartLineCap=PenLineCap.Round,StrokeEndLineCap=PenLineCap.Round,
                 Width=25,Height=25,HorizontalAlignment=HorizontalAlignment.Center});
@@ -169,15 +177,36 @@ namespace QingJian
         }
         void RenderShelf()
         {
-            var simple=Get<UniformGrid>("SimpleTools");var all=Get<UniformGrid>("ToolTiles");
-            foreach(var tile in all.Children.OfType<Grid>())tile.Children.Clear();
-            simple.Children.Clear();all.Children.Clear();
-            var bar=Get<WrapPanel>("ToolGroups");bar.Children.Clear();
+            var simple=Get<UniformGrid>("SimpleTools");
+            simple.Children.Clear();
+            var all=win.FindName("ToolTiles") as UniformGrid;
+            if(all!=null)
+            {
+                foreach(var tile in all.Children.OfType<Grid>())
+                {
+                    var entry=tile.Children[0] as Button;
+                    if(entry!=null)entry.Content=null;
+                    tile.Children.Clear();
+                }
+                all.Children.Clear();
+                Get<WrapPanel>("ToolGroups").Children.Clear();
+            }
+            if(!toolsOpen)
+            {
+                simple.Columns=Math.Min(shelf.Count,4);
+                simple.MaxWidth=180*simple.Columns;
+                foreach(var t in LibraryItems())
+                {
+                    EnsureTile(t);t.Button.ToolTip=t.Detail;PaintQuick(t);simple.Children.Add(t.Button);
+                }
+                return;
+            }
+            var bar=Get<WrapPanel>("ToolGroups");
             Show("LibraryTabs",!starter);
             Show("StarterTips",starter);
             Btn("ToolView").Content=starter?"专业模式":"新手模式";
             Btn("ToolView").ToolTip=starter?"显示全部工具，可在分类内拖动排序":"只展示常用工具和简要说明";
-            if(toolsOpen && !starter)foreach(var group in groups)
+            if(!starter)foreach(var group in groups)
             {
                 int pos=Array.IndexOf(groups,group);
                 var button=new Button{Content=group,Style=(Style)win.FindResource("Quiet"),Height=32,Padding=new Thickness(14,0,14,0),
@@ -186,14 +215,11 @@ namespace QingJian
                 button.Click+=delegate{toolGroup=pos;RenderShelf();};
                 bar.Children.Add(button);
             }
-            simple.Columns=Math.Min(shelf.Count,4);
-            simple.MaxWidth=180*simple.Columns;
             foreach(var t in LibraryItems())
             {
                 EnsureTile(t);
-                t.Button.ToolTip=t.Detail+(toolsOpen && !starter && groups[toolGroup]!="最近使用"?"  ·  可拖动排序":"");
-                if(toolsOpen){PaintTile(t);all.Children.Add(WithStar(t));}
-                else{PaintQuick(t);simple.Children.Add(t.Button);}
+                t.Button.ToolTip=t.Detail+(!starter && groups[toolGroup]!="最近使用"?"  ·  可拖动排序":"");
+                PaintTile(t);all.Children.Add(WithStar(t));
             }
             bool history=groups[toolGroup]=="最近使用";
             Show("ClearRecent",toolsOpen && history && recent.Count>0);
@@ -214,8 +240,8 @@ namespace QingJian
             Action<string,Action> add=(name,act)=>{var btn=new Button{Content=name,Margin=new Thickness(10,4,10,4)};btn.Click+=delegate{act();};actions.Children.Add(btn);};
             Action<int> move=delta=>{int i=a.SelectedIndex,j=i+delta;if(i<0 || j<0 || j>=chosen.Count)return;var value=chosen[i];chosen.RemoveAt(i);chosen.Insert(j,value);render();a.SelectedIndex=j;};
             add("上移",()=>move(-1));add("下移",()=>move(1));
-            add("隐藏  ›",delegate{int i=a.SelectedIndex;if(i<0)return;if(chosen.Count==1){Tell("首页请至少保留一个工具。");return;}chosen.RemoveAt(i);render();a.SelectedIndex=Math.Min(i,chosen.Count-1);});
-            add("‹  添加",delegate{if(b.SelectedItem==null)return;if(chosen.Count>=12){Tell("已选 12 个工具，请先隐藏一项。");return;}chosen.Add(((ToolEntry)b.SelectedItem).Id);render();a.SelectedIndex=chosen.Count-1;});
+            add("隐藏  ›",delegate{int i=a.SelectedIndex;if(i<0)return;if(chosen.Count==1){ui.Hint("首页请至少保留一个工具。");return;}chosen.RemoveAt(i);render();a.SelectedIndex=Math.Min(i,chosen.Count-1);});
+            add("‹  添加",delegate{if(b.SelectedItem==null)return;if(chosen.Count>=12){ui.Hint("已选 12 个工具，请先隐藏一项。");return;}chosen.Add(((ToolEntry)b.SelectedItem).Id);render();a.SelectedIndex=chosen.Count-1;});
             render();a.SelectedIndex=b.SelectedIndex=0;
             ui.Button("恢复默认","Link",delegate{chosen=usual.ToList();render();});ui.Cancel("取消");
             ui.Button("保存","Main",delegate{ui.Dialog.DialogResult=true;});

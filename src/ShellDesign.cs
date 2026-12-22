@@ -74,7 +74,8 @@ namespace QingJian
                 Btn("CaptionMax").ToolTip=max?"还原":"最大化";
                 Get<System.Windows.Shapes.Path>("MaxGlyph").Data=Geometry.Parse(max?"M3,2 V1 H11 V9 H10 M1,3 H9 V11 H1 Z":"M1,1 H11 V11 H1 Z");
             };
-            sync();win.StateChanged+=delegate{sync();};
+            sync();win.StateChanged+=delegate{sync();SyncRefresh();};
+            win.IsVisibleChanged+=delegate{SyncRefresh();};
             // Listen only during the lifetime of this window; no timer or background process.
             UserPreferenceChangedEventHandler handler=delegate{
                 if(!win.Dispatcher.HasShutdownStarted)win.Dispatcher.BeginInvoke(new Action(delegate{if(win.IsVisible)UpdateWindowsTheme();}));
@@ -82,6 +83,9 @@ namespace QingJian
             win.Loaded+=delegate{SystemEvents.UserPreferenceChanged+=handler;};
             win.Closed+=delegate{SystemEvents.UserPreferenceChanged-=handler;};
             win.Activated+=delegate{if(win.IsLoaded)UpdateWindowsTheme();};
+        }
+        void InitToolMode()
+        {
             ActionOf("ToolView",delegate{
                 try{SafeStore.Write("catalog-mode-34.txt",starter?"pro":"starter");}
                 catch{Tell("无法保存模式，本次切换仍然生效。");}
@@ -90,7 +94,7 @@ namespace QingJian
         }
         void AnimateRing(System.Windows.Shapes.Ellipse ring)
         {
-            if(!SystemParameters.ClientAreaAnimation || SystemParameters.HighContrast)return;
+            if(Economy.LowSpec || win.WindowState==WindowState.Minimized || !SystemParameters.ClientAreaAnimation || SystemParameters.HighContrast)return;
             ring.BeginAnimation(System.Windows.Shapes.Shape.StrokeDashOffsetProperty,
                 new DoubleAnimation(-ring.StrokeDashArray[0],0,TimeSpan.FromMilliseconds(360)){
                 EasingFunction=new CubicEase{EasingMode=EasingMode.EaseOut},FillBehavior=FillBehavior.Stop});

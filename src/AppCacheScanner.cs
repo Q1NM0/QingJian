@@ -193,7 +193,7 @@ namespace QingJian
                     context.Visit(file.FullName);
                     try
                     {
-                        string key=null;
+                        ScanMemo.Key key=default(ScanMemo.Key);
                         if(rule.Type!=Kind.PipOrphan && context.SkipKnown(file,rule.Label,limit,out key))continue;
                         if (!Eligible(rule, file, limit)){context.StoreMiss(key);continue;}
                         string reason = rule.Label + "，至少 " + context.Options.MinAgeDays +

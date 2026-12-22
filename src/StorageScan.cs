@@ -94,6 +94,13 @@ namespace QingJian
         readonly DateTime cutoff=DateTime.UtcNow.AddDays(-30);
         readonly List<StorageItem> index=new List<StorageItem>();
         readonly HashSet<string> seen=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        internal void ReleaseScratch()
+        {
+            // The results window needs only Items, Sizes, Roots and the counters.
+            // Drop the temporary path set and the non-matching duplicate candidates.
+            seen.Clear();seen.TrimExcess();
+            index.Clear();index.TrimExcess();
+        }
         string source,sourceRoot;
         bool Game {get{return source=="Steam" || source=="Epic";}}
         bool CompareFiles {get{return Mode==StorageMode.Duplicate || Mode==StorageMode.Downloads;}}
