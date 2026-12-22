@@ -52,7 +52,7 @@ namespace QingJian
             };
             Controls.Add(b);return b;
         }
-        void InitializeView()
+        void InitializeView(bool resume)
         {
             SuspendLayout();
             AutoScaleMode=AutoScaleMode.None;
@@ -76,7 +76,7 @@ namespace QingJian
             Add("DiskNotice","查看各盘空间").Visible=false;
             Add("ModeSwitch","全部工具");Add("About","设置").AccessibleName="设置与更新";
             Add("CaptionMin","最小化");Add("CaptionMax","最大化或还原");Add("CaptionClose","关闭");
-            HomePlacement.Restore(this,dpi);
+            if(!resume)HomePlacement.Restore(this,dpi);
             ResumeLayout(false);
             Arrange();
         }

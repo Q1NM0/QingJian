@@ -18,7 +18,7 @@ using Microsoft.Win32;
 [assembly: AssemblyTitle("轻检")]
 [assembly: AssemblyDescription("电脑维护助手")]
 [assembly: AssemblyProduct("轻检")]
-[assembly: AssemblyVersion("3.4.3.0")]
+[assembly: AssemblyVersion("3.4.4.0")]
 [assembly: System.Runtime.InteropServices.ComVisible(false)]
 
 namespace QingJian
@@ -29,6 +29,16 @@ namespace QingJian
         static void Main(string[] args)
         {
             StartupTiming.Start();
+            if(args.Length>0 && args[0]==HomeReturn.Switch)
+            {
+                // A failed handoff must leave the existing window alone.
+                try{
+                    if(!HomeReturn.Valid(args))return;
+                    DataLocation.Initialize();
+                    HomeReturn.Resume(new Application { ShutdownMode=ShutdownMode.OnMainWindowClose },args);
+                }catch{}
+                return;
+            }
             if(args.Length>0 && args[0]==TraceHost.Switch)
             {
                 if(Admin())TraceHost.Worker(args,RegistryTrace.Run);

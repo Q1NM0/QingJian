@@ -197,6 +197,7 @@ namespace QingJian
             {
                 DependencyPropertyChangedEventHandler leave=delegate{if(!button.IsVisible)cts.Cancel();};
                 button.IsVisibleChanged+=leave;
+                returningTasks++;
                 try
                 {
                     string text=await Task.Run(()=>HealthReview.Retry(report,cts.Token,HealthProbe));
@@ -207,6 +208,7 @@ namespace QingJian
                 finally
                 {
                     button.IsVisibleChanged-=leave;
+                    returningTasks--;PlanReturn();
                     if(!cts.IsCancellationRequested)button.IsEnabled=true;
                 }
             }

@@ -14,6 +14,7 @@ namespace QingJian
         static long? started;
         internal static long? Elapsed{get;private set;}
         internal static void Start(){started=Stopwatch.GetTimestamp();Elapsed=null;}
+        internal static void Resume(long elapsed){Elapsed=elapsed;}
         internal static bool Started{get{return started.HasValue;}}
         internal static void Rendered(object sender,EventArgs args)
         {
@@ -88,7 +89,7 @@ namespace QingJian
             var r=monitor.Work;
             return new Rect(r.L/dx,r.T/dy,(r.R-r.L)/dx,(r.B-r.T)/dy);
         }
-        static string Capture(Window w,bool maximized)
+        internal static string Capture(Window w,bool maximized)
         {
             try{
                 var box=w.RestoreBounds;
@@ -135,7 +136,7 @@ namespace QingJian
         {
             if(!StartupTiming.Started)return;
             win.ContentRendered+=StartupTiming.Rendered;
-            if(!SafeLaunch.Enabled)WindowPlacement.Remember(win,()=>!reviewOnly && !SafeLaunch.Enabled);
+            if(!SafeLaunch.Enabled)WindowPlacement.Remember(win,()=>!reviewOnly && !SafeLaunch.Enabled && !changingHome);
         }
     }
 }

@@ -25,6 +25,7 @@ namespace QingJian
             CancellationTokenSource cancelCheck)
         {
             initialSample=disks;
+            EnableHomeReturn();
             EnableDashboardMonitoring();
             if(check!=null)
             {

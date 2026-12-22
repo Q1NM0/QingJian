@@ -11,7 +11,7 @@ using App=System.Windows.Application;
 
 namespace QingJian
 {
-    // One STA and one dispatcher for the whole session. No hidden WPF window on startup.
+    // One STA and one dispatcher per process. No hidden WPF window on startup.
     internal sealed partial class LightHome : Form
     {
         readonly App app;
@@ -23,9 +23,40 @@ namespace QingJian
         Task<List<Capacity>> sample;
         CancellationTokenSource cancel;
         bool switching,offer,started;
+        bool resumed,preparing;
+        Rectangle resumeBounds;
+        int lastGroup;
+        protected override bool ShowWithoutActivation {get{return preparing || !ShowInTaskbar;}}
+        internal void ResumeView(int group,string placement)
+        {
+            resumed=preparing=true;
+            lastGroup=group;
+            if(placement!="-" && !HomePlacement.Apply(this,dpi,placement))
+                throw new InvalidOperationException();
+            // WinForms ignores ShowWithoutActivation for a maximized form. Paint at
+            // the same size without activation until the previous window has closed.
+            if(WindowState==FormWindowState.Maximized)
+            {
+                WindowState=FormWindowState.Normal;
+                resumeBounds=Bounds;
+                Bounds=Screen.FromRectangle(resumeBounds).WorkingArea;
+            }
+        }
+        internal void AcceptView()
+        {
+            preparing=false;
+            if(!resumeBounds.IsEmpty && ShowInTaskbar)
+            {
+                WindowState=FormWindowState.Maximized;
+                Bounds=resumeBounds;
+                // Work-area size can be unchanged, so Windows need not send Resize.
+                Arrange();
+            }
+            if(ShowInTaskbar)Activate();
+        }
         [DllImport("user32.dll",EntryPoint="SystemParametersInfoW")]
         static extern bool ReadSetting(uint action,uint param,out int enabled,uint flags);
-        [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
+        [DllImport("user32.dll")] internal static extern IntPtr GetForegroundWindow();
         internal static bool Eligible()
         {
             int reader;
@@ -44,10 +75,11 @@ namespace QingJian
                 return false;
             }
         }
-        internal LightHome(App application)
+        internal LightHome(App application):this(application,false){}
+        internal LightHome(App application,bool resume)
         {
             app=application;
-            InitializeView();
+            InitializeView(resume);
         }
         protected override void OnShown(EventArgs e)
         {
@@ -61,9 +93,9 @@ namespace QingJian
                 if(!Desktop.ManualMode)
                 {
                     var data=SafeStore.Data;
-                    sample=Task.Run(()=>Capacity.Sample(true,data));
+                    sample=Task.Run(()=>Capacity.Sample(!resumed,data));
                     ReadSpace();
-                    if(Desktop.StartupUpdateEnabled)
+                    if(!resumed && Desktop.StartupUpdateEnabled)
                     {
                         cancel=new CancellationTokenSource();
                         var token=cancel.Token;
@@ -131,6 +163,7 @@ namespace QingJian
                 UseWaitCursor=true;
                 var box=WindowState==FormWindowState.Normal?Bounds:RestoreBounds;
                 var desktop=new Desktop();
+                desktop.RestoreToolGroup(lastGroup);
                 var window=desktop.win;
                 if(box.Width>0 && box.Height>0)
                 {

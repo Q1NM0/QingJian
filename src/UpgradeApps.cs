@@ -268,6 +268,7 @@ namespace QingJian
             ui.Dialog.Closed+=delegate{cts.Cancel();};
             ui.Dialog.Loaded+=async delegate
             {
+                returningTasks++;
                 try
                 {
                     before=await Task.Run(()=>AppSnapshot.Capture(app,cts.Token));
@@ -278,6 +279,7 @@ namespace QingJian
                 }
                 catch(OperationCanceledException){}
                 catch(Exception ex){status.Text="未能完成卸载前记录，请关闭后重试。"+ex.Message;}
+                finally{returningTasks--;PlanReturn();}
             };
             Action refresh=async delegate
             {
@@ -288,6 +290,7 @@ namespace QingJian
                 try
                 {
                     bool recorded=false;
+                    returningTasks++;
                     after=await Task.Run(delegate{
                         var result=AppSnapshot.Capture(app,cts.Token);
                         recorded=EmptyKeyUsage.Complete(pending,cts.Token);
@@ -307,7 +310,7 @@ namespace QingJian
                 }
                 catch(OperationCanceledException){}
                 catch(Exception ex){status.Text="复查未完成。"+ex.Message;}
-                finally{checking=false;uninstall.IsEnabled=again.IsEnabled=true;}
+                finally{returningTasks--;PlanReturn();checking=false;uninstall.IsEnabled=again.IsEnabled=true;}
             };
             uninstall.Click+=async delegate
             {
@@ -315,10 +318,12 @@ namespace QingJian
                 checking=true;watch=false;pending=null;
                 uninstall.IsEnabled=again.IsEnabled=review.IsEnabled=false;
                 status.Text="正在核对软件登记和专属注册表项…";
+                returningTasks++;
                 try{pending=await Task.Run(()=>EmptyKeyUsage.Begin(app,cts.Token));}
                 catch(OperationCanceledException){return;}
                 finally
                 {
+                    returningTasks--;PlanReturn();
                     checking=false;
                     if(!cts.IsCancellationRequested)uninstall.IsEnabled=again.IsEnabled=true;
                 }

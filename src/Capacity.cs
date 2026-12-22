@@ -126,7 +126,7 @@ namespace QingJian
                 if(!monitoring || !CanRefresh || activeMode==0 || SafeStore.Data!=data)return;
             }
             catch{return;}
-            finally{sampling=false;}
+            finally{sampling=false;PlanReturn();}
             var warning=DiskWarning(list,display.Low);
             Show("DiskNotice",display.Alerts && warning.Length>0);
             if(warning.Length>0)Btn("DiskNotice").Content=warning;

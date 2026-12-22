@@ -108,6 +108,7 @@ namespace QingJian
                 };
                 try
                 {
+                    returningTasks++;
                     var hit=await Task.Run(()=>TraceHost.Observe(f.Path,minutes,token,ready,LaunchTrace));
                     if(hit!=null)RecordCreation(f,hit);
                     if(closed && hit!=null && !busy && ctx!=null && ctx.Results.Contains(f))Filter();
@@ -136,6 +137,7 @@ namespace QingJian
                 finally
                 {
                     display.Stop();stop.Dispose();stop=null;
+                    returningTasks--;PlanReturn();
                     group.IsEnabled=true;start.Content="开始追踪";start.IsEnabled=true;
                 }
             });

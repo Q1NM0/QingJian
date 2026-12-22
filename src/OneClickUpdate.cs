@@ -257,7 +257,7 @@ namespace QingJian
                     // Manual checks surface connection and signature errors. Startup stays quiet.
                     return;
                 }
-                finally{startupCancel=null;startupRequest=null;}
+                finally{startupCancel=null;startupRequest=null;PlanReturn();}
             }
             ShowUpdatePage(latest,null);
         }

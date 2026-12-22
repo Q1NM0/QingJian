@@ -42,7 +42,7 @@ namespace QingJian
 
         // Keep WindowsBase.Rect out of the first-show path when there is no saved placement.
         [MethodImpl(MethodImplOptions.NoInlining)]
-        static bool Apply(Form form,double dpi,string text)
+        internal static bool Apply(Form form,double dpi,string text)
         {
             var saved=WindowPlacement.Read(text);
             if(saved==null)return false;

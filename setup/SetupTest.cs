@@ -377,6 +377,7 @@ namespace QingJianSetup {
                 if(Package.Version>new Version(3,4,0,0))UpdateCases(4,3);
                 if(Package.Version>new Version(3,4,1,0))UpdateCases(4,3,1);
                 if(Package.Version>new Version(3,4,2,0))UpdateCases(4,3,2);
+                if(Package.Version>new Version(3,4,3,0))UpdateCases(4,3,3);
                 Console.WriteLine("Setup synthetic tests passed, {0} checks. No registry or shell changes.",checks);
                 return 0;
             }catch(Exception e){Console.WriteLine(e);return 1;}
