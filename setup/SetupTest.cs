@@ -221,6 +221,25 @@ namespace QingJianSetup {
                 File.WriteAllText(Path.Combine(root,"settings.txt"),"preserved");
                 Denied(()=>p.Apply(false,true,false,v=>{throw new IOException("registration failed");},null,handoff.From),"failed upgrade");
                 Check(read().PreviousVersion==null && AssemblyName.GetAssemblyName(p.App).Version==old,"failed update restored");
+                Check(p.Notes.Any(line=>line.Contains("已自动恢复并核对旧版文件")),"confirm the rollback after checking the prior snapshot");
+                p.Notes.Clear();
+                if(major==3 && minor==2)
+                {
+                    bool intercepted=false;
+                    p.Progress=(percent,description)=>{
+                        if(percent>70 && percent<90 && !intercepted)
+                        {
+                            File.Move(Path.Combine(root,"qj-previous-app.bak"),Path.Combine(root,"removed-by-fixture.bin"));
+                            intercepted=true;
+                        }
+                    };
+                    Denied(()=>p.Apply(false,true,false,v=>{throw new Exception("unverified recovery set registered");},
+                        null,handoff.From),"missing rollback snapshot");
+                    p.Progress=null;
+                    Check(intercepted && p.Notes.Any(line=>line.Contains("已自动恢复并核对旧版文件")) &&
+                        File.ReadAllBytes(p.App).SequenceEqual(before),"missing previous image halted update and restored app");
+                    p.Notes.Clear();
+                }
                 CancelAtCommit(p,()=>p.Apply(false,true,false,v=>{throw new Exception("cancelled update registered");},null,handoff.From));
                 Check(read().PreviousVersion==null && AssemblyName.GetAssemblyName(p.App).Version==old,"cancelled update preserved version");
                 bool invoked=false;
@@ -345,6 +364,7 @@ namespace QingJianSetup {
                 foreach(int minor in new[]{0,1,2,3})UpdateCases(minor);
                 UpdateCases(0,3);
                 if(Package.Version>new Version(3,1,0,0))UpdateCases(1,3);
+                if(Package.Version>new Version(3,2,0,0))UpdateCases(2,3);
                 Console.WriteLine("Setup synthetic tests passed, {0} checks. No registry or shell changes.",checks);
                 return 0;
             }catch(Exception e){Console.WriteLine(e);return 1;}

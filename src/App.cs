@@ -18,7 +18,7 @@ using Microsoft.Win32;
 [assembly: AssemblyTitle("轻检")]
 [assembly: AssemblyDescription("电脑维护助手")]
 [assembly: AssemblyProduct("轻检")]
-[assembly: AssemblyVersion("3.2.0.0")]
+[assembly: AssemblyVersion("3.3.0.0")]
 [assembly: System.Runtime.InteropServices.ComVisible(false)]
 
 namespace QingJian
@@ -136,6 +136,7 @@ namespace QingJian
             InitDrivers();
             InitOverview();
             InitResultOverview();
+            InitPageMotion();
             ActionOf("Folder", Folder);
             ActionOf("Stop", delegate {
                 if (cancel != null) cancel.Cancel();

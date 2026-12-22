@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Threading;
 
 namespace QingJian
 {
@@ -67,19 +68,50 @@ namespace QingJian
                 OriginReview.Collect(context.Results,context.Token,RegistryOrigin.Read,usage.Inventory);
             }
         }
-        static void VerifyFile(Finding item,int days,Eligibility eligible)
+        // Prepare detached candidates so cancellation never leaves a partially updated list.
+        internal static Dictionary<Finding,Finding> RetryOccupied(ScanContext context,CancellationToken token,Eligibility eligible)
+        {
+            token.ThrowIfCancellationRequested();
+            var changes=new Dictionary<Finding,Finding>();
+            if(context.Options.Folder!=null || !context.Options.Junk)return changes;
+            SafeStore.ReloadExclusions(true);
+            foreach(var old in context.Results)
+            {
+                token.ThrowIfCancellationRequested();
+                if(old.Category!=Category.Junk || !old.InUse)continue;
+                string reason=old.Reason;
+                int end=reason.IndexOf("  文件",StringComparison.Ordinal);
+                if(end>0)reason=reason.Substring(0,end);
+                var item=new Finding(Category.Junk,old.Title,old.Path,reason,old.Bytes,old.ModifiedLocal){DriveJunk=old.DriveJunk};
+                try
+                {
+                    if(!context.Options.OnSelectedDrive(item.Path) || SafeStore.IsProtected(item.Path) || SafeStore.Important(item.Path,true))
+                        item.Protect("已保护","当前扫描范围或保护设置已变化，已保留。");
+                    else VerifyFile(item,context.Options.MinAgeDays,eligible,true);
+                }
+                catch(OperationCanceledException){throw;}
+                catch(Exception){item.Protect("未通过","无法再次核实文件，已保留。");}
+                changes.Add(old,item);
+            }
+            token.ThrowIfCancellationRequested();
+            return changes;
+        }
+        static void VerifyFile(Finding item,int days,Eligibility eligible,bool retry=false)
         {
             bool recommended,busy;
             if(!eligible(item,days,out recommended) || (item.Recommended && !recommended))
                 item.Protect("未通过","文件可能已变化、不可访问或不再符合清理规则。");
             else if(!SafeStore.CheckSnapshot(item,out busy))
             {
-                if(busy)item.Protect("占用中","文件正在使用。请关闭相关程序后重新扫描。");
+                if(busy)item.Protect("占用中","文件正在使用。请关闭相关程序后复查。");
                 else item.Protect("未通过","无法确认文件未变化且没有其他链接，已跳过。");
             }
             else
+            {
+                if(retry)item.Recommended=recommended && !item.DriveJunk;
                 item.ReviewNote="文件符合扫描规则，大小与写入时间未变，核实时未发现占用或其他硬链接。"+
                     (item.AutoPick?"符合推荐条件。":"请确认用途后手动选择。");
+            }
         }
     }
 }

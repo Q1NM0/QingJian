@@ -17,6 +17,9 @@ namespace QingJian
     {
         internal int Missing=-1,Memory=-1,Free=-1,Events=-1,Devices=-1;
         internal int PowerEvents=-1;
+        // Live check only. Do not retain event timestamps or drive identities in the saved score.
+        internal DateTime? LastEventUtc;
+        internal bool DiskIncomplete;
         internal int Visited,Files,Keys,Skipped;
         internal long Bytes;
         internal bool Partial;
@@ -79,7 +82,7 @@ namespace QingJian
         internal string ExportText()
         {
             string[] rows={
-                "轻检 3.2.0   /   诊断摘要     "+Date.ToString("yyyy-MM-dd HH:mm"),
+                "轻检 3.3.0   /   诊断摘要     "+Date.ToString("yyyy-MM-dd HH:mm"),
                 Complete?"维护参考分    "+Score+" / 100":"部分数据缺失，本次未评分",
                 "磁盘最低可用比例    "+(Free<0?"未知":Free+"%")+"    ·    内存占用    "+(Memory<0?"未知":Memory+"%"),
                 "设备数    "+(Devices<0?"未知":Devices.ToString())+"    ·    缺少驱动    "+(Missing<0?"未知":Missing.ToString()),
@@ -101,7 +104,7 @@ namespace QingJian
             if(load.HasValue)data.Memory=(int)Math.Floor(load.Value);
             data.Date=DateTime.Now;
             var system=ReadIssues("System",token,data.Date);
-            if(system.Available){data.Events=system.Critical;data.PowerEvents=system.PowerEvents;}
+            if(system.Available){data.Events=system.Critical;data.PowerEvents=system.PowerEvents;data.LastEventUtc=system.LastEventUtc;}
             return "物理内存已用 "+memory+"  ·  近 24 小时系统错误和关键事件 "+system.Amount;
         }
     }

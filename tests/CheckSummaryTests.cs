@@ -78,6 +78,16 @@ namespace QingJian
             using(var file=File.Create(name+".png"))encoder.Save(file);
         }
         static void Click(Button b){b.RaiseEvent(new RoutedEventArgs(Button.ClickEvent,b));}
+        static void Wait(Func<bool> until)
+        {
+            var end=DateTime.UtcNow.AddSeconds(20);
+            while(!until() && DateTime.UtcNow<end)
+            {
+                Dispatcher.CurrentDispatcher.Invoke(DispatcherPriority.ApplicationIdle,new Action(delegate{}));
+                Thread.Sleep(10);
+            }
+            Check(until(),"UI timeout");
+        }
         static void Inspect(Desktop d,bool partial)
         {
             var summary=Example();
@@ -85,36 +95,107 @@ namespace QingJian
             summary.ScoreNotSaved=partial;
             summary.Report.PowerEvents=1;
             if(partial)summary.Report.Missing=-1;
-            Exception error=null;
-            bool done=false;
-            d.win.Dispatcher.BeginInvoke(new Action(delegate{
-                var w=Application.Current.Windows.OfType<Window>().Single(x=>x!=d.win && x.IsVisible);
-                try
-                {
-                    w.UpdateLayout();
-                    var buttons=All<Button>(w).ToList();
-                    var contents=All<TextBlock>(w).Where(x=>x.IsVisible).Select(x=>x.Text).ToList();
-                    Check(contents.Contains(partial?"未评分":"95 分"),"live score independent of stale disk record");
-                    Check(contents.Contains("设备驱动") && contents.Contains("系统事件"),"row labels");
-                    Check(contents.All(t=>!t.Contains("80 分")),"no stale text");
-                    Check(!partial || contents.All(t=>!t.Contains("扣 5 分")),"no deductions on missing data");
-                    Check(contents.Any(t=>t.Contains("未写入"))==partial,"storage warning when needed");
-                    Check(buttons.Any(x=>Object.Equals(x.Content,"导出摘要")) && buttons.Any(x=>Object.Equals(x.Content,"驱动检测")),"preserve actions");
-                    Capture(w,partial?"summary-partial":"summary-compact");
-                    var disk=buttons.Single(b=>All<TextBlock>(b).Any(t=>t.Text=="磁盘空间"));
-                    Click(disk); w.UpdateLayout();
-                    Check(All<TextBlock>(w).Any(t=>t.IsVisible && t.Text.Contains("100 GB 可用")),"disk detail expanded");
-                    if(!partial)Capture(w,"summary-expanded");
-                    Click(disk);w.UpdateLayout();
-                    Check(!All<TextBlock>(w).Any(t=>t.IsVisible && t.Text.Contains("100 GB 可用")),"collapse details");
-                    Click(buttons.Single(b=>Object.Equals(b.Content,"查看清理结果")));
-                    done=true;
-                }
-                catch(Exception e){error=e;w.Close();}
-            }),DispatcherPriority.ApplicationIdle);
-            d.HealthOverview(summary);
-            if(error!=null)throw error;
-            Check(done,"finish");
+            else
+            {
+                summary.Report.Date=DateTime.Now;
+                summary.Report.LastEventUtc=DateTime.UtcNow.AddHours(-3);
+                summary.Previous=new CheckReport{Date=summary.Report.Date.AddDays(-2),Missing=0,Memory=93,Events=0,Free=60};
+            }
+            d.ctx=new ScanContext(new Options(),CancellationToken.None);
+            var selected=new Finding(Category.Junk,"file.tmp","file.tmp","临时文件",1024,DateTime.Now){Recommended=true};
+            d.ctx.Add(selected);
+            d.Present();d.ShowResultOverview();d.HealthOverview(summary);
+            var w=d.win;
+            w.UpdateLayout();
+            Check(!Application.Current.Windows.OfType<Window>().Any(x=>x!=w && x.IsVisible),"no popup");
+            Check(d.Get<Grid>("HealthPage").IsVisible && !d.Get<Grid>("Results").IsVisible,"inline page");
+            var buttons=All<Button>(w).ToList();
+            var contents=All<TextBlock>(w).Where(x=>x.IsVisible).Select(x=>x.Text).ToList();
+            Check(contents.Contains(partial?"未评分":"95 分"),"live score independent of stale disk record");
+            Check(contents.Contains("系统事件") && (!partial || contents.Contains("设备驱动")),"row labels");
+            Check(contents.All(t=>!t.Contains("80 分")),"no stale text");
+            Check(!partial || contents.All(t=>!t.Contains("扣 5 分")),"no deductions on missing data");
+            Check(contents.Any(t=>t.Contains("未写入"))==partial,"storage warning when needed");
+            Check(buttons.Any(x=>Object.Equals(x.Content,"导出摘要")) && buttons.Any(x=>Object.Equals(x.Content,"驱动检测")),"preserve actions");
+            Check(d.Get<Button>("HealthRetry").IsVisible,"targeted retry");
+            Check(!contents.Contains("磁盘空间"),"healthy rows folded");
+            if(!partial)
+            {
+                Check(contents.Any(t=>t.Contains("新增扣分项") && t.Contains("已解决")),"inline comparison");
+                Check(contents.Any(t=>t.Contains("预计") && t.Contains("重新体检")),"inline expiration");
+            }
+            Capture(w,partial?"summary-partial":"summary-compact");
+            Click(d.Get<Button>("HealthNormal"));w.UpdateLayout();
+            var disk=All<Button>(d.Get<Grid>("HealthPage")).Single(b=>All<TextBlock>(b).Any(t=>t.Text=="磁盘空间"));
+            Click(disk); w.UpdateLayout();
+            Check(All<TextBlock>(w).Any(t=>t.IsVisible && t.Text.Contains("100 GB 可用")),"disk detail expanded");
+            if(!partial)Capture(w,"summary-expanded");
+            Click(disk);w.UpdateLayout();
+            Check(!All<TextBlock>(w).Any(t=>t.IsVisible && t.Text.Contains("100 GB 可用")),"collapse details");
+            Click(d.Get<Button>("HealthNormal"));w.UpdateLayout();
+            if(!partial)
+            {
+                var retry=d.Get<Button>("HealthRetry");
+                string before=SafeStore.Read("check-31.txt");
+                int calls=0;
+                d.HealthProbe=(metric,sample,token)=>{
+                    if(metric!=HealthMetric.Events)throw new InvalidOperationException("unrelated lookup");
+                    calls++;sample.Events=1;sample.LastEventUtc=summary.Report.LastEventUtc;
+                };
+                Click(retry);Wait(()=>retry.IsEnabled);w.UpdateLayout();
+                string note=d.Get<TextBlock>("HealthRetryNote").Text;
+                Check(calls==1 && note.Contains("复查") && note.Contains("仍需关注"),"only event log read");
+                Check(SafeStore.Read("check-31.txt")==before && selected.Selected,"retry retains selections and saved score");
+                Capture(w,"summary-retry");
+                Click(d.Get<Button>("HealthDriver"));w.UpdateLayout();
+                Check(d.Get<Grid>("DriverPage").IsVisible,"driver drilldown");
+                Wait(()=>d.Get<Button>("DriverBack").IsEnabled);
+                Click(d.Get<Button>("DriverBack"));w.UpdateLayout();
+                Check(d.Get<Grid>("HealthPage").IsVisible && selected.Selected,"return from driver page");
+            }
+            else
+            {
+                var page=d.Get<Grid>("HealthPage");
+                var issue=All<Button>(page).Single(b=>All<TextBlock>(b).Any(t=>t.Text=="设备驱动"));
+                Click(issue);w.UpdateLayout();
+                Check(All<Button>(page).Any(b=>b.IsVisible && Object.Equals(b.Content,"驱动检测  ›")),"specific handling entry");
+                Click(issue);w.UpdateLayout();
+                Check(!All<Button>(page).Any(b=>b.IsVisible && Object.Equals(b.Content,"驱动检测  ›")),"collapse issue");
+            }
+            Click(d.Get<Button>("HealthCleanup"));w.UpdateLayout();
+            Check(d.Get<FrameworkElement>("ResultOverview").IsVisible && !d.Get<Grid>("HealthPage").IsVisible,"show cleanup");
+            Check(selected.Selected && d.ctx.Results.Contains(selected),"retain selection");
+            Click(d.Get<Button>("ResultDone"));w.UpdateLayout();
+            Check(d.Get<FrameworkElement>("Overview").IsVisible,"back");
+        }
+        static void OtherStates(Desktop d)
+        {
+            var summary=Example();summary.Report.Events=0;
+            d.ctx=new ScanContext(new Options(),CancellationToken.None);
+            d.Present();d.ShowResultOverview();d.HealthOverview(summary);d.win.UpdateLayout();
+            Check(d.Get<TextBlock>("HealthConclusion").Text.StartsWith("正常") && !d.Get<Button>("HealthRetry").IsVisible,"healthy");
+            Check(!d.Get<StackPanel>("HealthHealthy").IsVisible && d.Get<Button>("HealthNormal").IsVisible,"fold all normal metrics");
+            Capture(d.win,"summary-healthy");
+            Click(d.Get<Button>("HealthDone"));d.win.UpdateLayout();
+            summary=Example();summary.Report.Memory=97;summary.Report.Free=3;summary.Report.Missing=2;
+            d.ctx=new ScanContext(new Options(),CancellationToken.None);
+            d.Present();d.ShowResultOverview();d.HealthOverview(summary);d.win.UpdateLayout();
+            Check(d.Get<TextBlock>("HealthConclusion").Text.StartsWith("需要处理") && !d.Get<Button>("HealthNormal").IsVisible,"all four urgent");
+            Capture(d.win,"summary-urgent");
+            using(var started=new ManualResetEventSlim())
+            using(var stopped=new ManualResetEventSlim())
+            {
+                d.HealthProbe=(m,s,t)=>{
+                    started.Set();t.WaitHandle.WaitOne(3000);
+                    if(t.IsCancellationRequested)stopped.Set();
+                    t.ThrowIfCancellationRequested();
+                };
+                Click(d.Get<Button>("HealthRetry"));
+                Wait(()=>started.IsSet);
+                Click(d.Get<Button>("OverviewBack"));
+                Wait(()=>stopped.IsSet);
+                Check(d.Get<FrameworkElement>("Overview").IsVisible && d.ctx==null,"cancel on return");
+            }
         }
         static void Screens()
         {
@@ -128,8 +209,10 @@ namespace QingJian
             var d=new Desktop();d.win.ShowActivated=false;d.win.Opacity=0;d.win.ShowInTaskbar=false;d.win.Show();
             try{
                 Inspect(d,false);
-                Click(d.Get<Button>("ThemeBtn"));
+                Click(d.Get<Button>("ModeSwitch"));Click(d.Get<Button>("ThemeBtn"));Click(d.Get<Button>("ModeSwitch"));
+                d.win.Width=856;d.win.Height=610;
                 Inspect(d,true);
+                OtherStates(d);
             }
             finally{d.win.Close();app.Shutdown();}
         }

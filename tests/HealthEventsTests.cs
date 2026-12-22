@@ -53,6 +53,13 @@ namespace QingJian
             Check(text.Contains("ID 42") && !text.Contains("关机"),"same provider, different ID and inclusive lower bound");
             text=HealthEvents.Describe(report,delegate{return new[]{power,other};});
             Check(!text.Contains("Kernel-Power") && !text.Contains("Other") && text.Contains("无法"),"mismatch hides unreliable attributions");
+            var multiple=new CheckReport{Date=fresh,Events=2};
+            text=HealthEvents.Describe(multiple,delegate{return new[]{new Entry(fresh.AddHours(-3),1,"Old",71),new Entry(fresh,1,"New",72)};});
+            Check(text.Contains(fresh.AddHours(24).AddMinutes(1).ToLocalTime().ToString("MM-dd HH:mm",CultureInfo.InvariantCulture)),
+                "multiple events expire after the newest record");
+            multiple.PowerEvents=1;
+            text=HealthEvents.Describe(multiple,delegate{return new[]{new Entry(fresh.AddHours(-3),1,"Old",71),new Entry(fresh,1,"New",72)};});
+            Check(text.Contains("无法") && !text.Contains("Old"),"mismatched event kind rejects attribution");
             text=HealthEvents.Describe(report,delegate{return new Entry[0];});
             Check(text.Contains("无法"),"log no longer available");
             text=HealthEvents.Describe(report,delegate{throw new UnauthorizedAccessException("private path");});

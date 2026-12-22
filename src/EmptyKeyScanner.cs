@@ -84,13 +84,13 @@ namespace QingJian
             string path = alias + @"\SOFTWARE";
             using (var root = new SafeRegistryHandle(new IntPtr((int)hive), false))
             {
-                if (!Walk(context, root, "SOFTWARE", path, Scope.Root, 0, ref remaining))
+                if (!Walk(context, root, "SOFTWARE", path, Scope.Root, 0, ref remaining, new StringBuilder(256)))
                     context.Skip(path, "本分支已检查 10 万项，剩余部分未检查");
             }
         }
 
         private static bool Walk(ScanContext context, SafeRegistryHandle parent, string name,
-            string path, Scope scope, int depth, ref int remaining)
+            string path, Scope scope, int depth, ref int remaining, StringBuilder buffer)
         {
             if (remaining-- <= 0) return false;
             context.Visit(path);
@@ -121,10 +121,11 @@ namespace QingJian
                     context.Skip(path, "注册表层级超过检查范围");
                     return true;
                 }
-                StringBuilder buffer = new StringBuilder(256);
+                // Recursion uses immutable child names. One native name buffer suffices per hive.
                 for (int i = 0; i < children; i++)
                 {
                     context.Token.ThrowIfCancellationRequested();
+                    buffer.Clear();
                     int length = buffer.Capacity;
                     error = RegEnumKeyExW(key, i, buffer, ref length, IntPtr.Zero, IntPtr.Zero,
                         IntPtr.Zero, IntPtr.Zero);
@@ -141,7 +142,7 @@ namespace QingJian
                         child = child.Equals("WOW6432Node", StringComparison.OrdinalIgnoreCase)
                             ? "WOW6432Node" : "WOWAA32Node";
                     if (!Walk(context, key, child, path + "\\" + child, next, depth + 1,
-                              ref remaining)) return false;
+                              ref remaining, buffer)) return false;
                 }
             }
             return true;

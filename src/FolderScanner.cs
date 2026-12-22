@@ -292,7 +292,7 @@ namespace QingJian
                 {
                     empty = false; // 即使只含隐藏或跳过的文件，也不属于空目录。
                     if (job.Remaining-- <= 0) return false;
-                    string path = Path.Combine(dir, item.Name);
+                    string path = item.FullName;
                     if(SafeStore.IsProtected(path))continue;
                     c.Visit(path);
                     try

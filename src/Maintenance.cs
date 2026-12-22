@@ -76,6 +76,7 @@ namespace QingJian
                     if(!ask.Show())continue;
                 }
                 int done=0;
+                long completedBytes=0;
                 var failed=new List<string>();
                 var delta=new VolumeDelta(batchItems.Select(e=>e.Original));
                 StorageWork(purge?"清理隔离副本":"还原文件",delegate(CancellationToken t){
@@ -83,13 +84,16 @@ namespace QingJian
                     foreach(var e in batchItems)
                     {
                         if(t.IsCancellationRequested)break;
-                        try{SafeStore.Finish(e,purge);done++;}
+                        try{SafeStore.Finish(e,purge);done++;completedBytes+=e.Size;}
                         catch(Exception ex){failed.Add(e.Original+"    "+ex.Message);}
                     }
                 },delegate{return "已完成 "+done+" / "+batchItems.Count+" 项";});
-                if(done<batchItems.Count)
-                    SpaceResult("操作结果","已完成 "+done+" 项，另有 "+(batchItems.Count-done)+" 项未完成。\n"+String.Join("\n",failed.Take(5)),delta);
-                else SpaceResult("操作结果",(purge?"已彻底清理 ":"已还原 ")+done+" 个文件。",delta);
+                string report=(purge?"彻底清理":"还原")+"成功 "+done+" 项    ·    失败 "+failed.Count+
+                    " 项    ·    未执行 "+(batchItems.Count-done-failed.Count)+" 项\n已处理文件逻辑大小 "+
+                    Format.Size(completedBytes)+"。"+CleanupInsights.NetSpace(delta.Measure());
+                SafeStore.Log(purge?"隔离区清理效果":"还原结果",report.Replace('\n',' '));
+                if(failed.Count>0)report+="\n未完成原因\n"+String.Join("\n",failed.Take(5));
+                SpaceResult(purge?"清理效果报告":"还原结果",report,delta);
                 FillDisks();RefreshNotices();
                 if(done==entries.Count)return;
             }
@@ -143,7 +147,7 @@ namespace QingJian
         }
         void Guide()
         {
-            var ui=new Sheet(this,"轻检 3.2.0 使用说明",780);
+            var ui=new Sheet(this,"轻检 3.3.0 使用说明",780);
             using(var source=Assembly.GetExecutingAssembly().GetManifestResourceStream("Guide.txt"))
             {
                 if(source!=null)using(var r=new StreamReader(source))ui.Readable(r.ReadToEnd(),465);

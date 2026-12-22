@@ -180,11 +180,12 @@ namespace QingJian
                 finally{Interlocked.Increment(ref progress.Compared);}
             };
             // Avoid competing reads on a single drive or on smaller machines.
-            if(queue.Count>=2 && progress.Workers>1 && size>=1048576 &&
+            int workers=progress.ActiveWorkers;
+            if(queue.Count>=2 && workers>1 && size>=1048576 &&
                 queue.Any(x=>x.Path[0]!=queue[0].Path[0]))
             {
                 var drives=queue.GroupBy(e=>Char.ToUpperInvariant(e.Path[0]));
-                Parallel.ForEach(drives,new ParallelOptions{MaxDegreeOfParallelism=progress.Workers,CancellationToken=progress.Token},
+                Parallel.ForEach(drives,new ParallelOptions{MaxDegreeOfParallelism=workers,CancellationToken=progress.Token},
                     drive=>{foreach(var item in drive)compute(item);});
             }
             else foreach(var entry in queue)compute(entry);

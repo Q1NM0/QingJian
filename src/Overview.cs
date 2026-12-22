@@ -89,6 +89,7 @@ namespace QingJian
             ActionOf("OverviewBack",delegate{Overview(true);});
             ActionOf("DashFull",delegate{Overview(false);ToHome();RunScan(null,true);});
             ActionOf("Health",StartHealthCheck);
+            InitHealthPage();
             ActionOf("ScoreDetails",ShowScoreDetails);
             ActionOf("CheckReason",ShowScoreDetails);
             ActionOf("LastHealth",HealthLog);
@@ -100,6 +101,7 @@ namespace QingJian
         void Overview(bool visible)
         {
             if(busy || driverWorking)return;
+            HideHealthPage();
             Show("Overview",visible);Show("OverviewNav",visible);
             Show("OverviewBack",!visible);Show("Toolbar",!visible);
             if(!visible)return;
@@ -124,6 +126,7 @@ namespace QingJian
         static string HealthResult(ScanContext c,CheckSummary current=null)
         {
             if(current==null)current=new CheckSummary();
+            current.Previous=LastScore();
             var report=current.Begin(c);
             string text="已检查 "+c.Visited.ToString("N0")+" 处，垃圾文件 "+report.Files+
                 " 个，共 "+Format.Size(report.Bytes)+"。空项与疑似残留 "+report.Keys+" 条。跳过 "+c.Skipped+" 处。";
@@ -155,7 +158,8 @@ namespace QingJian
             }
             c.Token.ThrowIfCancellationRequested();
             string heading=report.Complete?"维护参考分    "+report.Score+" / 100":"本次未评分";
-            string detail=heading+"\n"+report.Advice()+"\n\n"+text;
+            string comparison=HealthReview.Compare(current.Previous,report);
+            string detail=heading+"    ·    "+HealthReview.Level(report)+(comparison.Length>0?"\n"+comparison:"")+"\n"+report.Advice()+"\n\n"+text;
             try{SafeStore.Write(ScoreFile,report.SaveText());}
             catch{current.ScoreNotSaved=true;detail+="\n评分记录未写入数据目录。";}
             return detail;
@@ -193,19 +197,6 @@ namespace QingJian
             if(log.Length==0)ui.Note("暂无记录。可在总览点击「一键体检」。",true);
             else ui.Readable(log.Replace("\n","\r\n\r\n").Replace("\t","\r\n"),355);
             ui.Cancel();ui.Show();
-        }
-        internal void HealthOverview(CheckSummary current)
-        {
-            var ui=new Sheet(this,"体检结果",598);
-            var report=current.Report;
-            AddCheckSummary(ui,current);
-            if(current.ScoreNotSaved)ui.Note("评分记录未写入数据目录。本次结果仍可导出。",true).Foreground=Paint("#984411");
-            if(current.HistoryNotSaved)ui.Note("未能保存本次体检记录。",true).Foreground=Paint("#984411");
-            ui.Button("导出摘要","Link",delegate{ExportScore(report);});
-            ui.Button("驱动检测","Btn",delegate{ui.Dialog.DialogResult=true;});
-            var done=ui.Button("查看清理结果","Main",delegate{ui.Dialog.DialogResult=false;});
-            done.IsCancel=true;done.IsDefault=true;
-            if(ui.Show())OpenDriverPage(false);
         }
     }
 }

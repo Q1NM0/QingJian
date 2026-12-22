@@ -31,7 +31,10 @@ namespace QingJian
         static void Capture(string name)
         {
             Pump();
-            var root=(FrameworkElement)d.win.Content;
+            CaptureWindow((FrameworkElement)d.win.Content,name);
+        }
+        static void CaptureWindow(FrameworkElement root,string name)
+        {
             var bitmap=new RenderTargetBitmap((int)root.ActualWidth,(int)root.ActualHeight,96,96,PixelFormats.Pbgra32);
             bitmap.Render(root);
             var png=new PngBitmapEncoder();
@@ -102,12 +105,13 @@ namespace QingJian
             file.Recommended=true;file.Selected=true;
             var review=Row(Category.Junk,"data.log",4096);
             var registry=Row(Category.EmptyKey,"Demo",null);
-            var blocked=Row(Category.Junk,"locked",1048576);
+            var blocked=new Finding(Category.Junk,"locked",Path.Combine(SafeStore.TestRoot,"locked"),"示例",1048576,DateTime.Now.AddDays(-10));
             blocked.Protect("占用中","正在使用");
             data.Results.AddRange(new[]{file,review,registry,blocked});
             Present(data);
             Check(Title.Contains("1 项") && Title.Contains("1 MB"),"only selected bytes");
             Check(Reason.Contains("推荐") && d.Get<Button>("ReviewCleanup").IsVisible,"can review selected only");
+            Check(d.Get<Button>("RetryOccupied").IsVisible,"offer occupied-only recheck");
             Capture("result-compact-choice");
             d.win.Height=610;d.win.Width=856;Pump();
             var action=d.Get<Button>("ReviewCleanup");
@@ -120,7 +124,8 @@ namespace QingJian
                 var w=d.win.OwnedWindows.OfType<Window>().FirstOrDefault(x=>x.IsVisible);
                 if(w==null)return;
                 w.UpdateLayout();
-                confirmed=w.Title.Contains("确认删除") && Visuals<Button>(w).Any(x=>Object.Equals(x.Content,"确认删除"));
+                confirmed=w.Title.Contains("确认删除") && Visuals<Button>(w).Any(x=>Object.Equals(x.Content,"确认删除"))
+                    && Visuals<TextBlock>(w).Any(x=>x.Text.Contains("先保存工作"));
                 w.DialogResult=false;
             }),DispatcherPriority.ApplicationIdle);
             Click("ReviewCleanup");
@@ -141,6 +146,38 @@ namespace QingJian
             Click("ReturnSummary");
             Click("AllDetails");
             Check(registry.Selected && !file.Selected && Rows.Items.Count==4,"selection roundtrip");
+            Click("ReturnSummary");
+            Click("RetryOccupied");
+            var until=DateTime.UtcNow.AddSeconds(5);
+            while(d.Get<Border>("Progress").IsVisible && DateTime.UtcNow<until){Pump();Thread.Sleep(10);}
+            Check(!d.Get<Button>("RetryOccupied").IsVisible && registry.Selected && !file.Selected,"preserve unrelated selection");
+            Check(data.Results.Count==4 && !data.Results.Last().Selectable && !data.Results.Last().InUse,"missing file remains protected");
+            Check(d.Get<TextBlock>("ResultScope").Text.Contains("复查 1"),"outcome visible");
+        }
+        static void Guidance()
+        {
+            var data=new ScanContext(new Options(),CancellationToken.None){Visited=350};
+            for(int i=0;i<3;i++)data.Results.Add(new Finding(Category.Junk,"示例"+i,"sample"+i,
+                "Edge 网页缓存，至少 7 天未修改",45*1048576L,DateTime.Now.AddDays(-10-i)));
+            data.Results.Add(new Finding(Category.Junk,"图形缓存","sample3","NVIDIA 着色器缓存，至少 7 天未修改",22*1048576L,DateTime.Now.AddDays(-16)));
+            data.Results.Add(new Finding(Category.Junk,"日志","sample4","系统临时目录中的日志，至少 7 天未修改",530L,DateTime.Now.AddDays(-10)));
+            CleanupInsights.Record(data.Results.Take(1),DateTime.UtcNow.AddDays(-11));
+            Present(data);
+            var advice=d.Get<Button>("CleanupAdvice");
+            Check(advice!=null && advice.IsVisible,"cleanup advice in overview");
+            bool complete=false;
+            d.win.Dispatcher.BeginInvoke(new Action(delegate{
+                var w=d.win.OwnedWindows.OfType<Window>().FirstOrDefault(x=>x.IsVisible);
+                if(w==null)return;
+                w.UpdateLayout();
+                string copy=String.Join(" ",Visuals<TextBlock>(w).Select(y=>y.Text));
+                complete=copy.Contains("Edge") && copy.Contains("135 MB") && copy.Contains("45 MB") &&
+                    copy.Contains("清理后") && copy.Contains("下载") && copy.Contains("排查") && copy.Contains("卡顿");
+                CaptureWindow((FrameworkElement)w.Content,"cleanup-guidance");
+                w.DialogResult=false;
+            }),DispatcherPriority.ApplicationIdle);
+            Click("CleanupAdvice");
+            Check(complete && data.Results.All(x=>!x.Selected),"impact and recurring cache advice never changes selection");
         }
         static void EdgeCases()
         {
@@ -164,6 +201,32 @@ namespace QingJian
             folder.Results.Add(personal);Present(folder);
             Check(Rows.IsVisible && !d.Get<Button>("ReturnSummary").IsVisible,"analysis goes straight to details");
         }
+        static void Effects()
+        {
+            var data=new ScanContext(new Options(),CancellationToken.None){Visited=100};
+            var done=Row(Category.Junk,"sample.tmp",5*1048576L);
+            var failed=Row(Category.Junk,"saved.tmp",1024);
+            var stopped=Row(Category.Junk,"stopped.tmp",1024);
+            data.Results.AddRange(new[]{done,failed,stopped});
+            Present(data);
+            var result=new Desktop.Outcome{Review=new RemovalReview(),Comparison=new VolumeDelta(new string[0])};
+            result.Done.Add(done);
+            result.Failed.Add("saved.tmp    正在使用，已保留。");
+            bool complete=false;
+            d.win.Dispatcher.BeginInvoke(new Action(delegate{
+                var w=d.win.OwnedWindows.OfType<Window>().FirstOrDefault(x=>x.IsVisible);
+                if(w==null)return;
+                w.UpdateLayout();
+                string copy=String.Join(" ",Visuals<TextBlock>(w).Select(y=>y.Text));
+                complete=copy.Contains("成功 1") && copy.Contains("失败 1") && copy.Contains("未执行 1") &&
+                    copy.Contains("5 MB") && copy.Contains("释放 0 B") && Visuals<TextBox>(w).Any(x=>x.Text.Contains("正在使用"));
+                CaptureWindow((FrameworkElement)w.Content,"cleanup-effects");
+                w.DialogResult=false;
+            }),DispatcherPriority.ApplicationIdle);
+            d.ApplyCleanupResult(result,1);
+            Check(complete,"effect report with failures");
+            Check(data.Operations[0].Contains("成功 1") && data.Results.Count==2 && data.Results[0]==failed,"summary retained");
+        }
         [STAThread]
         static int Main()
         {
@@ -178,6 +241,8 @@ namespace QingJian
                 NoRecommendations();
                 Click("OverviewBack");SwitchTheme();
                 Decisions();
+                Guidance();
+                Effects();
                 EdgeCases();
                 d.win.Close();app.Shutdown();
                 Console.WriteLine("Result overview checks passed: "+checks);return 0;

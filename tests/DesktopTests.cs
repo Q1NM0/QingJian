@@ -176,19 +176,12 @@ namespace QingJian
             };
             timer.Start();Click("About");Check(opened,"release settings");
             Click("ModeSwitch");opened=false;timer.Start();Click("QuickUpdate");Check(opened,"update shortcut");Click("ModeSwitch");
-            bool reviewed=false;
-            var health=new DispatcherTimer{Interval=TimeSpan.FromMilliseconds(100)};
-            health.Tick+=delegate{
-                var sheet=Application.Current.Windows.OfType<Window>().FirstOrDefault(w=>w!=d.win && w.IsVisible);
-                if(sheet==null)return;
-                health.Stop();reviewed=sheet.Title.Contains("体检结果");
-                var next=All<Button>(sheet).Single(b=>Object.Equals(b.Content,"查看清理结果"));
-                next.RaiseEvent(new RoutedEventArgs(Button.ClickEvent,next));
-            };
-            health.Start();Click("Health");
+            Click("Health");
             var until=DateTime.UtcNow.AddSeconds(90);
-            while(!reviewed && DateTime.UtcNow<until){Pump();Thread.Sleep(15);}
-            health.Stop();Check(reviewed && d.Get<Grid>("Results").IsVisible && SafeStore.Read("health.log").Contains("手动体检"),"health dashboard");
+            while(!d.Get<Grid>("HealthPage").IsVisible && DateTime.UtcNow<until){Pump();Thread.Sleep(15);}
+            Check(d.Get<Grid>("HealthPage").IsVisible && !d.Get<Grid>("Results").IsVisible && SafeStore.Read("health.log").Contains("手动体检"),"inline health dashboard");
+            Check(!d.win.OwnedWindows.Cast<Window>().Any(w=>w.IsVisible),"health needs no modal");
+            Click("HealthCleanup");
             Check(d.Get<FrameworkElement>("ResultOverview").IsVisible,"summary after check");
             Click("ResultDone");
         }

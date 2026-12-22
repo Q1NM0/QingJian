@@ -45,6 +45,19 @@ namespace QingJian
         readonly List<string> notices=new List<string>();
         DateTime lastAlert=DateTime.MinValue;
         string previousNotice="";
+        void InitPageMotion()
+        {
+            foreach(var name in new[]{"FocusPanel","ProTools","Home","HealthPage","ResultOverview","ResultDetails","DriverPage"})
+            {
+                var panel=Get<FrameworkElement>(name);
+                panel.IsVisibleChanged+=delegate{
+                    if(!panel.IsVisible || !win.IsLoaded || !SystemParameters.ClientAreaAnimation || SystemParameters.HighContrast)return;
+                    var fade=new System.Windows.Media.Animation.DoubleAnimation(0.82,1,TimeSpan.FromMilliseconds(120)){
+                        FillBehavior=System.Windows.Media.Animation.FillBehavior.Stop};
+                    panel.BeginAnimation(UIElement.OpacityProperty,fade);
+                };
+            }
+        }
         void InitDashboard()
         {
             ActionOf("Appearance",DisplayPage);ActionOf("Inbox",InboxPage);
@@ -120,7 +133,7 @@ namespace QingJian
                 "总览显示期间每 10 分钟自动刷新。最小化后暂停，退出后停止。"}[runtime.SelectedIndex];};
             runtime.SelectionChanged+=delegate{explain();};explain();
             var scanMode=pick("扫描档位",new[]{"节能","均衡","高性能"},ScanControl.LoadMode());
-            ui.Note("调整遍历节奏和重复文件比对的并行数。磁盘忙时可选节能。");
+            ui.Note("档位设定扫描上限。扫描时 CPU 或内存占用较高会自动降速，负载降低后恢复。");
             var color=pick("主题色",new[]{"松石绿","深海蓝","鸢尾紫","陶土橙","自定义"},Array.IndexOf(accents,accentHex)>=0?Array.IndexOf(accents,accentHex):4);
             var input=new TextBox{Text=accentHex,Width=134,Height=30,MaxLength=7,VerticalContentAlignment=VerticalAlignment.Center,HorizontalAlignment=HorizontalAlignment.Right};
             ui.Add(input);
@@ -234,7 +247,7 @@ namespace QingJian
             if(trayIcon!=null)return;
             try
             {
-                trayIcon=new Forms.NotifyIcon{Text="轻检 3.2.0",Icon=System.Drawing.Icon.ExtractAssociatedIcon(Assembly.GetExecutingAssembly().Location)};
+                trayIcon=new Forms.NotifyIcon{Text="轻检 3.3.0",Icon=System.Drawing.Icon.ExtractAssociatedIcon(Assembly.GetExecutingAssembly().Location)};
                 trayIcon.ContextMenu=new Forms.ContextMenu();
                 trayIcon.ContextMenu.MenuItems.Add("打开轻检",delegate{ShowDesktop();});
                 trayIcon.ContextMenu.MenuItems.Add("通知中心",delegate{ShowDesktop();if(win.IsEnabled && !busy && !driverWorking)InboxPage();});

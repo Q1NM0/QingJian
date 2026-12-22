@@ -24,7 +24,7 @@ namespace QingJian
             }
         }
         readonly List<ToolEntry> catalog=new List<ToolEntry>();
-        readonly string[] groups={"清理","文件","应用","硬件","系统","更新"};
+        readonly string[] groups={"清理","文件","应用","硬件","系统","更新","收藏","最近使用"};
         static readonly string[] usual={"CleanHome","Disks","DriveUpdates","Snapshots"};
         readonly List<string> shelf=new List<string>();
         internal int toolGroup;
@@ -34,8 +34,9 @@ namespace QingJian
                 Style=(Style)win.FindResource("ShelfButton"),ToolTip=detail,Tag=icon};
             System.Windows.Automation.AutomationProperties.SetName(button,title);
             win.RegisterName(id,button);
-            catalog.Add(new ToolEntry{Id=id,Title=title,Detail=detail,Group=group,Run=run,Keys=keys,Button=button});
-            button.Click+=delegate{run();};
+            var entry=new ToolEntry{Id=id,Title=title,Detail=detail,Group=group,Run=run,Keys=keys,Button=button};
+            catalog.Add(entry);
+            button.Click+=delegate{OpenEntry(entry);};
         }
         void BuildShelf()
         {
@@ -70,6 +71,7 @@ namespace QingJian
             RegisterTool("Snapshots","备份与恢复","撤销清理，查看备份","系统","restore",RecoveryCenter,"还原 注册表 快照与恢复");
             RegisterTool("Report31","诊断报告","导出不含个人路径的摘要","系统","report",DiagnosticPage,"分享 隐私 体检 评分");
             RegisterTool("MaintenanceHubBtn","电脑维护","网络、电池和系统还原点","系统","screen",MaintenanceHub);
+            RegisterTool("SelfCheck","轻检自检","核对程序与偏好设置","系统","shield",SelfCheckPage,"修复 配置损坏");
             RegisterTool("Schedule","定时体检","设置或关闭自动体检","系统","clock",Schedules);
             RegisterTool("Diagnostics","系统诊断","查看系统异常与事件","系统","chart",DiagnosticsPage,"错误");
             RegisterTool("Crashes31","蓝屏分析","查看近期崩溃记录","系统","screen",CrashPage);
@@ -82,7 +84,7 @@ namespace QingJian
             RegisterTool("UpdateTools","更新管理","备用地址、缓存与回滚","更新","refresh",UpdateToolsPage);
             RegisterTool("UpdateNetwork","更新连接诊断","检测更新站和下载连接","更新","network",UpdateDiagnosticsPage);
             RegisterTool("HelpFile","使用说明","查看当前版本的操作指南","更新","report",Guide);
-            LoadShelf();
+            LoadShelf();InitLibraryActions();
             ActionOf("EditShelf",EditShelf);
             ActionOf("GlobalSearch",SearchTools);
             win.PreviewKeyDown+=delegate(object sender,KeyEventArgs e){
@@ -94,6 +96,7 @@ namespace QingJian
         }
         void LoadShelf()
         {
+            LoadLibrary();
             shelf.Clear();
             var known=catalog.Select(t=>t.Id).ToArray();
             shelf.AddRange(SafeStore.Read("home-31.txt").Split('|').Where(id=>known.Contains(id)).Distinct().Take(12));
@@ -130,7 +133,7 @@ namespace QingJian
         void PaintTile(ToolEntry t)
         {
             t.Button.Height=92;t.Button.Margin=new Thickness(7,0,7,13);
-            t.Button.Padding=new Thickness(16,0,16,0);
+            t.Button.Padding=new Thickness(15,0,32,0);
             t.Button.Style=(Style)win.FindResource("ShelfButton");
             var content=new DockPanel{VerticalAlignment=VerticalAlignment.Center};
             var ink=AccentColor(false);
@@ -159,12 +162,13 @@ namespace QingJian
         void RenderShelf()
         {
             var simple=Get<UniformGrid>("SimpleTools");var all=Get<UniformGrid>("ToolTiles");
+            foreach(var tile in all.Children.OfType<Grid>())tile.Children.Clear();
             simple.Children.Clear();all.Children.Clear();
             var bar=Get<WrapPanel>("ToolGroups");bar.Children.Clear();
             foreach(var group in groups)
             {
                 int pos=Array.IndexOf(groups,group);
-                var button=new Button{Content=group,Style=(Style)win.FindResource("Quiet"),Height=32,Padding=new Thickness(17,0,17,0),
+                var button=new Button{Content=group,Style=(Style)win.FindResource("Quiet"),Height=32,Padding=new Thickness(14,0,14,0),
                     Margin=new Thickness(0,0,6,0),FontWeight=pos==toolGroup?FontWeights.Bold:FontWeights.Normal};
                 if(pos==toolGroup){button.Background=new SolidColorBrush(AccentColor(true));button.Foreground=Brushes.White;}
                 button.Click+=delegate{toolGroup=pos;RenderShelf();};
@@ -172,11 +176,15 @@ namespace QingJian
             }
             simple.Columns=Math.Min(shelf.Count,4);
             simple.MaxWidth=180*simple.Columns;
-            foreach(var t in !toolsOpen?shelf.Select(x=>catalog.First(y=>y.Id==x)):catalog.Where(y=>y.Group==groups[toolGroup]))
+            foreach(var t in LibraryItems())
             {
-                if(toolsOpen){PaintTile(t);all.Children.Add(t.Button);}
+                if(toolsOpen){PaintTile(t);all.Children.Add(WithStar(t));}
                 else{PaintQuick(t);simple.Children.Add(t.Button);}
             }
+            bool history=groups[toolGroup]=="最近使用";
+            Show("ClearRecent",toolsOpen && history && recent.Count>0);
+            Show("LibraryEmpty",toolsOpen && all.Children.Count==0);
+            Txt("LibraryEmpty").Text=history?"还没有最近使用的工具。":"点击工具右上角的星标，即可收藏到这里。";
         }
         void EditShelf()
         {
@@ -229,7 +237,7 @@ namespace QingJian
                 else if(box.IsKeyboardFocused && (e.Key==Key.Up || e.Key==Key.Down) && list.Items.Count>0){
                     e.Handled=true;list.SelectedIndex=Math.Max(0,Math.Min(list.Items.Count-1,list.SelectedIndex+(e.Key==Key.Up?-1:1)));list.ScrollIntoView(list.SelectedItem);}
             };
-            if(ui.Show() && list.SelectedItem!=null)((ToolEntry)list.SelectedItem).Run();
+            if(ui.Show() && list.SelectedItem!=null)OpenEntry((ToolEntry)list.SelectedItem);
         }
     }
 }

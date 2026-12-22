@@ -144,6 +144,12 @@ namespace QingJian
                 var until=DateTime.UtcNow.AddSeconds(3);
                 while(text.Contains("正在核对") && DateTime.UtcNow<until){Pump();Thread.Sleep(10);text=VisibleText(w);}
                 Check(text.Contains("无法核对") && !text.Contains("Kernel-Power"),"no guessed event on unavailable history");
+                d.HealthProbe=(metric,sample,token)=>{if(metric==HealthMetric.Events)sample.Events=0;};
+                string before=SafeStore.Read("check-31.txt");
+                Click(w,"只复查异常项");Pump();
+                until=DateTime.UtcNow.AddSeconds(3);
+                while(!VisibleText(w).Contains("当前正常") && DateTime.UtcNow<until){Pump();Thread.Sleep(10);}
+                Check(VisibleText(w).Contains("当前正常") && before==SafeStore.Read("check-31.txt"),"saved score targeted recheck");
             });
             recent.Events=0;ShowResult(recent);
             Dialog("ScoreDetails",w=>Check(VisibleText(w).Contains("均未扣分") && !VisibleText(w).Contains("正在核对"),"perfect result"));

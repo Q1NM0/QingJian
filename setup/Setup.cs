@@ -12,12 +12,13 @@ using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Forms;
+using System.Xml;
 using Microsoft.Win32;
 using Microsoft.Win32.SafeHandles;
 
 [assembly: AssemblyTitle("轻检安装助手")]
 [assembly: AssemblyProduct("轻检安装助手")]
-[assembly: AssemblyVersion("3.2.0.0")]
+[assembly: AssemblyVersion("3.3.0.0")]
 [assembly: ComVisible(false)]
 
 namespace QingJianSetup
@@ -411,13 +412,19 @@ namespace QingJianSetup
                     }
                     else
                     {
+                        if(step.Moved && (!CheckFolder(Path.GetDirectoryName(step.File),false) ||
+                            Hash(Read(step.Old))!=step.Before))
+                            throw new IOException("原文件备份已变化。");
                         if(step.Written)Discard(step.File,step.After);
-                        if(step.Moved && CheckFolder(Path.GetDirectoryName(step.File),false))
+                        if(step.Moved)
+                        {
                             File.Move(step.Old,step.File);
+                            if(Hash(Read(step.File))!=step.Before)throw new IOException("恢复文件未通过校验。");
+                        }
                     }
                     Discard(step.New,step.After);
                 }
-                catch{Notes.Add("请检查残留或备份文件  "+step.File);}
+                catch{Notes.Add("请检查残留或备份文件  "+step.File+(step.Moved?"\n备份路径  "+step.Old:""));}
             }
             changes.Clear();
         }
@@ -437,14 +444,14 @@ namespace QingJianSetup
                 Path.Combine(Folder,"qj-previous-guide.bak"),Path.Combine(Folder,"qj-previous.install")}:
                 new[]{App,Helper,Guide,Record};
         }
-        Snapshot ReadSnapshot(bool previous)
+        Snapshot ReadSnapshot(bool previous,string committedReceipt=null)
         {
             string[] files=Files(previous);
             if(previous && !files.Any(Present))return null;
             if(files.Any(f=>!Present(f)))throw new IOException(previous?"上版备份不完整，已停止。":"当前安装文件不完整，请先修复。");
             var receipt=Read(files[3]);
             var snapshot=new Snapshot{Hashes=Decode(receipt,previous),Receipt=Hash(receipt)};
-            if(!previous && snapshot.Receipt!=oldReceipt)throw new IOException("安装记录已改变，请重新打开安装包。");
+            if(!previous && snapshot.Receipt!=(committedReceipt??oldReceipt))throw new IOException("安装记录已改变，请重新打开安装包。");
             for(int i=0;i<3;i++)
             {
                 snapshot.Files[i]=Read(files[i]);
@@ -454,6 +461,30 @@ namespace QingJianSetup
             snapshot.Version=AssemblyName.GetAssemblyName(files[0]).Version;
             CheckProduct(files[0],snapshot.Version);
             return snapshot;
+        }
+        static readonly Dictionary<string,Assembly> images=new Dictionary<string,Assembly>();
+        // Keep the transaction open until the installed image, receipt and
+        // recovery copy have been re-read. Do not start any executable here.
+        void InspectUpgrade(string receiptHash,Version previous)
+        {
+            var current=ReadSnapshot(false,receiptHash);
+            var retained=ReadSnapshot(true);
+            if(current.Version!=Version || retained==null || retained.Version!=previous)
+                throw new IOException("新版或上版备份未通过版本核对。");
+            Assembly image;
+            lock(images)
+                if(!images.TryGetValue(current.Hashes[0],out image))
+                    images[current.Hashes[0]]=image=Assembly.ReflectionOnlyLoad(current.Files[0]);
+            var resource=image.GetManifestResourceInfo("Main.xaml");
+            if(image.EntryPoint==null || resource==null || (resource.ResourceLocation&ResourceLocation.Embedded)==0)
+                throw new IOException("新版程序入口或界面资源不完整。");
+            using(var stream=image.GetManifestResourceStream("Main.xaml"))
+            using(var reader=XmlReader.Create(stream,new XmlReaderSettings{
+                DtdProcessing=DtdProcessing.Prohibit,XmlResolver=null,MaxCharactersInDocument=4*1024*1024}))
+            {
+                if(reader.MoveToContent()!=XmlNodeType.Element)throw new IOException("新版界面资源为空。");
+                while(reader.Read()){}
+            }
         }
         void PlanBackup(Package target,Snapshot before,Snapshot after)
         {
@@ -619,6 +650,7 @@ namespace QingJianSetup
             if(!String.Equals(oldReceipt,Present(Record)?Hash(Read(Record)):null,Same))
                 throw new IOException("安装记录已变化，请重新启动安装包。");
             bool archive=false;
+            Version prior=null;
             if(Present(App) && !remove)
             {
                 if(saved[0]=="" || Hash(Read(App))!=saved[0])
@@ -627,6 +659,7 @@ namespace QingJianSetup
                 if(installedVersion>Version)
                     throw new IOException("本机已有较新的版本。请使用相同或更新的安装包。");
                 archive=installedVersion<Version;
+                if(archive)prior=installedVersion;
             }
             bool inUse=Self.Equals(Helper,Same);
             bool success=false;
@@ -682,6 +715,11 @@ namespace QingJianSetup
                 string receiptHash=remove?null:Hash(receipt);
                 Queue(Record,oldReceipt,receipt,update);
                 Commit();
+                if(archive)
+                {
+                    Stage(82,"正在复核新版程序、界面资源和上版备份");
+                    InspectUpgrade(receiptHash,prior);
+                }
                 // A custom installation must be discoverable for the next update.
                 // If registration fails, roll the owned file changes back as well.
                 Stage(90,remove?"正在移除 Windows 安装登记":"正在向 Windows 登记轻检");
@@ -689,7 +727,20 @@ namespace QingJianSetup
                 success=true;
                 launchReceipt=receiptHash;
             }
-            finally{Finish(success);}
+            finally
+            {
+                bool rollback=archive && !success && changes.Any(x=>x.Moved || x.Written);
+                Finish(success);
+                if(rollback)
+                {
+                    try
+                    {
+                        if(ReadSnapshot(false).Version!=prior)throw new IOException();
+                        Notes.Insert(0,"已自动恢复并核对旧版文件。当前版本 "+prior.ToString(3)+"。");
+                    }
+                    catch{Notes.Insert(0,"未能确认旧版完整恢复。请保留备份，并用原安装包核对原位置。");}
+                }
+            }
             if(remove && inUse)Notes.Add("正在运行的卸载器与安装记录已保留。如需移除它们，请在原始安装包中选择以下目录，再点「清理卸载器」。\n"+Folder);
             if(remove && !inUse)
             {

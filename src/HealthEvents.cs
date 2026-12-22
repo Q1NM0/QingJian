@@ -57,6 +57,10 @@ namespace QingJian
         {
             return Describe(report,Read);
         }
+        static bool IsPower(Entry e)
+        {
+            return e.Id==41 && String.Equals(e.Source,"Microsoft-Windows-Kernel-Power",StringComparison.OrdinalIgnoreCase);
+        }
 
         internal static string Describe(CheckReport report,Func<DateTime,DateTime,IEnumerable<Entry>> read)
         {
@@ -73,6 +77,9 @@ namespace QingJian
                     .Take(MachineHealth.RecentLimit).Where(e=>e.Level==1).ToList();
                 if(matches.Count!=report.Events)
                     return "本机日志与体检时的关键事件条数不一致，无法确认具体记录。可重新体检，查看最近 24 小时的情况。";
+                var latest=matches.Max(e=>e.TimeUtc);
+                if((report.PowerEvents>=0 && matches.Count(IsPower)!=report.PowerEvents) ||
+                    (report.LastEventUtc.HasValue && latest!=report.LastEventUtc.Value))return unavailable;
                 const int limit=4;
                 var lines=new List<string>{"体检时段的系统日志"+(matches.Count>limit?"（仅显示最近 "+limit+" 条）":"")};
                 bool power=false,other=false;
@@ -80,8 +87,7 @@ namespace QingJian
                 {
                     lines.Add(e.TimeUtc.ToLocalTime().ToString("yyyy-MM-dd HH:mm:ss",CultureInfo.InvariantCulture)+
                         "  ·  "+DisplaySource(e.Source)+"  ·  ID "+e.Id);
-                    if(e.Id==41 && String.Equals(e.Source,"Microsoft-Windows-Kernel-Power",StringComparison.OrdinalIgnoreCase))
-                        power=true;
+                    if(IsPower(e))power=true;
                     else other=true;
                 }
                 if(power)
@@ -90,14 +96,8 @@ namespace QingJian
                     lines.Add("处理建议    偶发可先观察。若反复出现，请检查供电，并在可靠性监视器中核对是否有死机或蓝屏。");
                 }
                 if(other || matches.Count>limit)lines.Add("打开「事件查看器 → Windows 日志 → 系统」，按时间、来源和 ID 核对事件说明，留意同类问题是否反复出现。");
-                if(matches.Count==1)
-                {
-                    var expires=matches[0].TimeUtc.AddHours(24);
-                    // Show the next full minute so the inclusive 24-hour window has passed.
-                    lines.Add(expires<DateTime.UtcNow?"这条记录已超过 24 小时，可重新体检查看最新分数。":
-                        "可在 "+expires.AddMinutes(1).ToLocalTime().ToString("MM-dd HH:mm",CultureInfo.InvariantCulture)+
-                        " 重新体检，届时这条记录将不再计入评分。");
-                }
+                string expiry=HealthReview.Expiry(latest,matches.Count,DateTime.UtcNow);
+                if(expiry.Length>0)lines.Add(expiry);
                 return String.Join("\r\n",lines);
             }
             catch(Exception){return unavailable;}

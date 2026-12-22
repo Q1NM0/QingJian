@@ -1,5 +1,5 @@
 <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-  xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" Title="轻检 3.2.0   ·   电脑维护助手" Width="1080" Height="725" MinWidth="856" MinHeight="610"
+  xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" Title="轻检 3.3.0   ·   电脑维护助手" Width="1080" Height="725" MinWidth="856" MinHeight="610"
  WindowStartupLocation="CenterScreen" Background="#F5F8FA" Foreground="#152F3B" FontFamily="Microsoft YaHei UI, Segoe UI" FontSize="14"
  TextOptions.TextFormattingMode="Display" UseLayoutRounding="True">
  <Window.Resources>
@@ -358,7 +358,11 @@
       <Button Name="EditShelf" Content="自定义首页" Style="{StaticResource Quiet}" Margin="0,0,9,0" DockPanel.Dock="Right"/>
       <TextBlock Text="全部工具" FontSize="23" VerticalAlignment="Center" FontWeight="DemiBold"/>
      </DockPanel>
-     <WrapPanel Name="ToolGroups" Margin="7,0,7,18"/>
+     <DockPanel Margin="7,0,7,18">
+      <Button Name="ClearRecent" Content="清空记录" ToolTip="仅清空最近使用的工具" Style="{StaticResource Link}" DockPanel.Dock="Right" Visibility="Collapsed"/>
+      <WrapPanel Name="ToolGroups"/>
+     </DockPanel>
+     <TextBlock Name="LibraryEmpty" Margin="10,48,10,64" Visibility="Collapsed" Foreground="#586D79" TextAlignment="Center"/>
      <UniformGrid Name="ToolTiles" Columns="3"/>
      <Border BorderBrush="#DFE7EB" BorderThickness="0,1,0,0" Margin="7,9,7,0" Padding="0,10,0,0">
       <WrapPanel>
@@ -471,6 +475,43 @@
     </StackPanel>
    </DockPanel>
   </Grid>
+  <Grid Grid.Row="1" Name="HealthPage" Margin="32,30,32,26" MaxWidth="774" Visibility="Collapsed" VerticalAlignment="Top">
+   <Grid.RowDefinitions><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+   <ScrollViewer Name="HealthScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+    <StackPanel>
+     <DockPanel>
+      <Button Name="HealthRetry" DockPanel.Dock="Right" Style="{StaticResource Link}" Content="只复查异常项" ToolTip="只重新读取异常或未能读取的评分项。不扫描文件、注册表，也不覆盖体检记录。"/>
+      <TextBlock Name="HealthStatus" FontSize="14" FontWeight="DemiBold" Foreground="#007865" VerticalAlignment="Center"/>
+     </DockPanel>
+     <DockPanel Margin="0,8,0,0">
+      <TextBlock Name="HealthPoints" FontSize="36" Foreground="#007865" FontWeight="Bold" Margin="0,0,22,0" VerticalAlignment="Center"/>
+      <StackPanel VerticalAlignment="Center">
+       <TextBlock Name="HealthConclusion" FontSize="22" FontWeight="DemiBold" TextWrapping="Wrap"/>
+       <TextBlock Name="HealthAdvice" Foreground="#485F6D" FontSize="14" LineHeight="23" TextWrapping="Wrap" Margin="0,4,0,0"/>
+      </StackPanel>
+     </DockPanel>
+     <TextBlock Name="HealthDelta" Style="{StaticResource Note}" Margin="0,12,0,0"/>
+     <TextBlock Name="HealthStorage" Style="{StaticResource Note}" Margin="0,6,0,0" Foreground="#984411"/>
+     <TextBlock Name="HealthRetryNote" Style="{StaticResource Note}" Foreground="#007865" Margin="0,8,0,0" Visibility="Collapsed"/>
+     <Border Background="White" BorderBrush="#DFE7EB" BorderThickness="1" CornerRadius="14" Margin="0,20,0,0" Padding="16,2">
+      <StackPanel>
+       <StackPanel Name="HealthIssues"/>
+       <Border Name="HealthFold" BorderThickness="0,1,0,0" BorderBrush="#DFE7EB">
+        <Button Name="HealthNormal" Style="{StaticResource Quiet}" Padding="6,0" Height="45"/>
+       </Border>
+       <StackPanel Name="HealthHealthy" Visibility="Collapsed"/>
+      </StackPanel>
+     </Border>
+     <TextBlock Name="HealthCounts" Style="{StaticResource Note}" Margin="0,12,0,0"/>
+    </StackPanel>
+   </ScrollViewer>
+   <DockPanel Grid.Row="1" LastChildFill="False" Margin="0,16,0,0">
+    <Button Name="HealthExport" Style="{StaticResource Link}" Content="导出摘要"/>
+    <Button Name="HealthDriver" Style="{StaticResource Link}" Content="驱动检测"/>
+    <Button Name="HealthDone" DockPanel.Dock="Right" Style="{StaticResource Btn}" Content="完成" Margin="12,0,0,0"/>
+    <Button Name="HealthCleanup" DockPanel.Dock="Right" Style="{StaticResource Main}" Content="查看清理结果" Height="38" FontSize="14"/>
+   </DockPanel>
+  </Grid>
   <Grid Grid.Row="1" Name="Results" Margin="26,20,26,18" Visibility="Collapsed">
    <Grid Name="ResultOverview" MaxWidth="774" Margin="6,12,6,10" VerticalAlignment="Top" Visibility="Collapsed">
     <Grid.RowDefinitions><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
@@ -478,6 +519,7 @@
     <StackPanel>
      <DockPanel>
       <Button Name="RepeatScan" Style="{StaticResource Link}" Content="重新扫描" DockPanel.Dock="Right"/>
+      <Button Name="RetryOccupied" Style="{StaticResource Link}" DockPanel.Dock="Right" Visibility="Collapsed" Content="复查占用文件" ToolTip="退出相关程序后，只复查当前占用中的文件。不会关闭程序，也不会替你勾选。"/>
       <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
        <Path Name="ResultMark" Data="M10,1 L18,4 V10 Q18,15 10,19 Q2,15 2,10 V4Z M6,10 L9,13 14,7" Width="21" Height="21" Stroke="#007865" StrokeLineJoin="Round" StrokeThickness="1.6" Margin="0,0,8,0"/>
        <TextBlock Name="ResultStage" Foreground="#007865" FontSize="14" VerticalAlignment="Center" FontWeight="DemiBold"/>
@@ -511,6 +553,7 @@
      <DockPanel Grid.Row="1" LastChildFill="False" Margin="0,17,0,0">
       <Button Name="ResultLog" Style="{StaticResource Link}" Content="检查记录"/>
       <Button Name="AllDetails" Style="{StaticResource Link}" Content="全部明细"/>
+      <Button Name="CleanupAdvice" Style="{StaticResource Link}" Content="清理建议" ToolTip="查看缓存来源、写入频率与清理影响" Visibility="Collapsed"/>
       <Button Name="ResultDone" Style="{StaticResource Btn}" Content="完成" DockPanel.Dock="Right" Margin="12,0,0,0"/>
       <Button Name="ReviewCleanup" Style="{StaticResource Main}" FontSize="14" Height="38" Content="核对并清理" DockPanel.Dock="Right"/>
      </DockPanel>

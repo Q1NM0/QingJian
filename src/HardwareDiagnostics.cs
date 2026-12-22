@@ -190,6 +190,8 @@ namespace QingJian
         {
             internal bool Available;
             internal int Count,Critical,PowerEvents;
+            internal DateTime? LastEventUtc;
+            internal bool MissingTime;
             internal readonly Dictionary<string,int> Groups=new Dictionary<string,int>();
             internal string Amount
             {
@@ -217,6 +219,12 @@ namespace QingJian
                             if(record.Level==1)
                             {
                                 result.Critical++;
+                                if(!record.TimeCreated.HasValue){result.MissingTime=true;result.LastEventUtc=null;}
+                                else if(!result.MissingTime)
+                                {
+                                    var stamp=record.TimeCreated.Value.ToUniversalTime();
+                                    if(!result.LastEventUtc.HasValue || stamp>result.LastEventUtc.Value)result.LastEventUtc=stamp;
+                                }
                                 if(record.Id==41 && String.Equals(record.ProviderName,"Microsoft-Windows-Kernel-Power",StringComparison.OrdinalIgnoreCase))
                                     result.PowerEvents++;
                             }

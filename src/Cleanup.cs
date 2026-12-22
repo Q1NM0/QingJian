@@ -14,6 +14,38 @@ namespace QingJian
     {
         bool isolate=true;
         readonly List<RegistryGuard.Undo> recentKeys=new List<RegistryGuard.Undo>();
+        void ShowCleanupAdvice()
+        {
+            if(ctx==null || busy)return;
+            var rows=ctx.Results.Where(x=>x.Category!=Category.Personal).ToList();
+            var sources=CleanupInsights.Sources(rows,DateTime.UtcNow);
+            var ui=new Sheet(this,"清理建议",620);
+            int locked=rows.Count(x=>x.InUse),suggested=rows.Count(x=>x.AutoPick);
+            ui.Note(suggested==0?"没有推荐项。需要腾出空间时，请先核对文件用途。":
+                "优先核对 "+suggested+" 个推荐项，其他项目默认保留。",true);
+            if(locked>0)ui.Note(locked+" 个文件仍在使用。退出相关程序后，可点「复查占用文件」。");
+            if(sources.Count>0)
+            {
+                ui.Note("缓存来源    ·    按本次扫描范围统计",true);
+                foreach(var s in sources)
+                {
+                    string activity=s.Frequent?"    ·    多日写入且占用较大":"";
+                    var title=ui.Note(s.Name+"    "+Format.Size(s.Bytes)+"    ·    近 90 天写入 "+s.Days+" 天"+activity,true);
+                    if(s.Frequent || s.After>0)title.Foreground=Paint("#984411");
+                    if(s.After>0)ui.Note("上次清理后有新写入的同类缓存共 "+Format.Size(s.After)+"。反复清理可能只会短暂腾出空间。");
+                    else if(s.Frequent)ui.Note("常用时建议保留。空间紧张时，优先查看软件自身的缓存设置。");
+                }
+                ui.Note("近 90 天写入至少 3 天、合计满 100 MB 时提醒。写入天数无法反映启动次数。");
+                ui.Note("成功清理后，本机另存缓存类别和时间。同类文件有更新的写入记录时才提示。");
+            }
+            ui.Note("可能的影响",true);
+            foreach(var group in rows.GroupBy(CleanupInsights.Impact))
+            {
+                var labels=group.Select(f=>f.DisplayType).Distinct().Take(3).ToList();
+                ui.Note(String.Join("、",labels.Take(2))+(labels.Count>2?"等":"")+"    ·    "+group.Key);
+            }
+            ui.Cancel("知道了");ui.Show();
+        }
         internal bool Confirm(List<Finding> chosen)
         {
             int files = chosen.Count(f => f.Category == Category.Junk);
@@ -27,8 +59,8 @@ namespace QingJian
             var affected=chosen.GroupBy(item=>item.Category==Category.Junk?item.DisplayType:item.Title)
                 .OrderByDescending(group=>group.Count()).ToList();
             ui.Note(String.Join("、",affected.Take(5).Select(g=>g.Key+" × "+g.Count()))+
-                (affected.Count>5?" 等 "+affected.Count+" 类。":"。")+
-                (files>0?"缓存可能需重新下载或生成，日志和转储移走后可能影响故障排查。":""));
+                (affected.Count>5?" 等 "+affected.Count+" 类。":"。"));
+            foreach(var consequence in chosen.Select(CleanupInsights.Impact).Distinct())ui.Note(consequence);
             ui.Note("处理前保存加密清单，保存失败会停止。清单不含文件内容。");
             CheckBox recycle = null;
             if (files > 0)
@@ -82,7 +114,7 @@ namespace QingJian
             return true;
         }
 
-        sealed class Outcome
+        internal sealed class Outcome
         {
             public readonly HashSet<Finding> Done = new HashSet<Finding>();
             public readonly List<string> Notes = new List<string>();
@@ -90,6 +122,7 @@ namespace QingJian
             public string Backup,Delta;
             public VolumeDelta Comparison;
             public RemovalReview Review;
+            public bool ReceiptFailed;
         }
 
         // The shell must run on an STA. The UI works on a frozen set of checked rows until this finishes.
@@ -141,6 +174,9 @@ namespace QingJian
                             handled++;
                         }
                     }
+                    // Cache history is advisory. It must never change a successful outcome.
+                    try{CleanupInsights.Record(result.Done,DateTime.UtcNow);}
+                    catch(Exception){result.ReceiptFailed=true;result.Notes.Add("未能记录本次缓存类别和时间。");}
                     result.Review=RemovalReview.Check(result.Done,new HistoryProbe());
                     if(result.Review.Checked>0)
                     {
@@ -177,9 +213,14 @@ namespace QingJian
             Get<ProgressBar>("Meter").IsIndeterminate = false; Tick(); timer.Start();
             Outcome result;
             try { result = await Execute(chosen, ctx.Options.MinAgeDays, cancel.Token); }
-            catch(OperationCanceledException){Tell("已停止处理。");return;}
-            catch (Exception ex) { Tell("处理失败\n" + ex.Message); return; }
+            catch(OperationCanceledException){processing=0;Tell("已停止处理。");return;}
+            catch (Exception ex) { processing=0;Tell("处理失败\n" + ex.Message); return; }
             finally { Idle(); }
+            ApplyCleanupResult(result,chosen.Count-handled);
+        }
+
+        internal void ApplyCleanupResult(Outcome result,int stopped)
+        {
             ctx.Results.RemoveAll(f => result.Done.Contains(f));
             batch = true;
             foreach (var item in ctx.Results)
@@ -189,27 +230,32 @@ namespace QingJian
                 item.Selected=false;
             }
             batch = false;
+            string report=CleanupInsights.Report(result.Done,result.Failed.Count,stopped,isolate);
+            string space=CleanupInsights.NetSpace(result.Comparison.Measure());
+            string entry="清理效果    "+report+"\n"+space;
+            ctx.Operations.Insert(0,entry);
+            SafeStore.Log("清理效果",entry.Replace('\n',' '));
             if (result.Backup != null) ctx.Operations.Add("本次备份目录    " + result.Backup);
             ctx.Operations.AddRange(result.Notes);
-            int stopped = chosen.Count - handled;
             if (stopped > 0) ctx.Operations.Add("已停止，另有 " + stopped + " 项未处理。");
             processing = 0;
             Present();
             ShowResultOverview(stopped>0 || result.Failed.Count>0);
-            var ui = new Sheet(this, stopped > 0 ? "已停止处理" : "处理结果", 560);
+            var ui = new Sheet(this, stopped > 0 ? "清理效果报告    ·    已停止" : "清理效果报告", 580);
             int recycled = result.Done.Count(f => f.Category == Category.Junk);
-            ui.Note(String.Format((isolate?"移入隔离区":"移入回收站")+" {0:N0} 个文件    ·    备份并删除 {1:N0} 个注册表项", recycled, result.Done.Count - recycled), true);
-            if(result.Review.Checked>0)ui.Note(result.Review.Summary,result.Review.Returned.Count>0);
-            if(result.Review.Returned.Count>0)ui.Readable(String.Join("\r\n",result.Review.Returned.Take(10)),100);
-            AddSpaceResult(ui,result.Comparison);
-            if (recycled > 0) ui.Note(isolate?"在「隔离区」中可以批量还原或彻底清理文件。":"请在回收站中核对文件。需要恢复时，右键选择「还原」。");
-            if (result.Backup != null) { ui.Note("注册表备份目录", true); ui.Readable(result.Backup); }
+            ui.Note(report,true);
             if (result.Failed.Count > 0)
             {
-                ui.Note("未完成 " + result.Failed.Count + " 项，详情见「操作与检查记录」。",true);
-                ui.Readable(String.Join("\r\n\r\n", result.Failed.Take(10)),145);
+                ui.Note("未完成原因    ·    详细记录可在「操作与检查记录」中查看",true);
+                ui.Readable(String.Join("\r\n\r\n",result.Failed.Take(10)),136);
             }
-            if (stopped > 0) ui.Note("另有 " + stopped + " 项未处理。");
+            if(result.ReceiptFailed)ui.Note("未能记录本次缓存类别和时间。清理结果不受影响。");
+            if(result.Review.Checked>0)ui.Note(result.Review.Summary,result.Review.Returned.Count>0);
+            if(result.Review.Returned.Count>0)ui.Readable(String.Join("\r\n",result.Review.Returned.Take(10)),100);
+            ui.Note(space,true);
+            if(result.Comparison.Measure().Count>0)AddSpaceResult(ui,result.Comparison);
+            if (recycled > 0) ui.Note(isolate?"在「隔离区」中可以批量还原或彻底清理文件。":"请在回收站中核对文件。需要恢复时，右键选择「还原」。");
+            if (result.Backup != null) { ui.Note("注册表备份目录", true); ui.Readable(result.Backup); }
             ui.Note("当前列表已移除处理成功的项目。建议重新扫描以更新结果。");
             if(result.Review.Checked>0)
                 ui.Button("追踪来源","Btn",delegate {TraceRemoved(ui.Dialog,result.Done);});

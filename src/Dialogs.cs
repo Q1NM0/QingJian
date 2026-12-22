@@ -17,7 +17,8 @@ namespace QingJian
         sealed class Sheet
         {
             public Window Dialog;
-            readonly StackPanel body, foot;
+            readonly StackPanel body;
+            readonly WrapPanel foot;
             readonly Desktop owner;
             public Sheet(Desktop app, string title, int width)
             {
@@ -37,10 +38,19 @@ namespace QingJian
                 }
                 var frame = new DockPanel();
                 Dialog.Content = new Border { Background = Paint("#FFFFFF"), Padding = new Thickness(24,20,24,20), Child = frame, LayoutTransform=new ScaleTransform(scale,scale) };
-                var titleBox = new TextBlock { Text = title, FontSize = 21, FontWeight = FontWeights.Bold, Margin = new Thickness(0,0,0,14) };
-                DockPanel.SetDock(titleBox,Dock.Top);
-                frame.Children.Add(titleBox);
-                foot = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0,18,0,0) };
+                var header=new DockPanel{Margin=new Thickness(0,0,0,14)};
+                var tool=app.catalog.FirstOrDefault(t=>t.Title==title);
+                string symbol=tool!=null?(string)tool.Button.Tag:
+                    title.Contains("更新")?"refresh":title.Contains("备份")?"restore":title.Contains("设置")?"grid":
+                    title.Contains("清理") || title.Contains("删除") || title.Contains("保护")?"shield":"report";
+                header.Children.Add(new System.Windows.Shapes.Path{
+                    Data=Geometry.Parse(app.Symbol(symbol)),Style=(Style)app.win.FindResource("Icon"),
+                    Stroke=(Brush)app.win.FindResource("FocusAccent"),Width=22,Height=22,Stretch=Stretch.Uniform,
+                    Margin=new Thickness(0,0,10,0)});
+                header.Children.Add(new TextBlock{Text=title,FontSize=20,FontWeight=FontWeights.DemiBold,TextWrapping=TextWrapping.Wrap});
+                DockPanel.SetDock(header,Dock.Top);
+                frame.Children.Add(header);
+                foot = new WrapPanel { HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0,12,0,0) };
                 DockPanel.SetDock(foot, Dock.Bottom); frame.Children.Add(foot);
                 body = new StackPanel { Margin = new Thickness(0,0,4,0) };
                 frame.Children.Add(new ScrollViewer { Content = body, VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
@@ -64,7 +74,7 @@ namespace QingJian
             }
             public Button Button(string label, string style, Action handler)
             {
-                var b = new Button { Content = label, Style = (Style)owner.win.FindResource(style), Margin = new Thickness(9,0,0,0), Height = 36 };
+                var b = new Button { Content = label, Style = (Style)owner.win.FindResource(style), Margin = new Thickness(8,6,0,0), Height = 36,FontSize=14 };
                 b.Click += delegate { handler(); };
                 foot.Children.Add(b);
                 return b;
@@ -170,8 +180,9 @@ namespace QingJian
             else if (f.Category != Category.Junk)
                 ui.Note(f.InspectOnly ? "此记录受保护或未能充分确认，不能勾选。" :
                     "删除可能影响软件行为。仅删除这一个注册表项及其值，事先保存 .reg 备份。");
+            else if(f.InUse)ui.Note("关闭相关程序后，可在结果概览点「复查占用文件」。");
             else if (!f.InspectOnly)
-                ui.Note("请先关闭对应程序。隔离后可在「隔离区」还原，或选择使用 Windows 回收站。");
+                ui.Note(CleanupInsights.Impact(f)+" 隔离后可在文件隔离区还原，也可改用回收站。");
             ui.Button("复制路径", "Link", delegate {
                 try { Clipboard.SetText(f.Path); } catch (Exception e) { Tell("复制失败\n" + e.Message); }
             });

@@ -13,7 +13,7 @@ using Microsoft.Win32;
 
 namespace QingJian
 {
-    internal static class ProgramUpdate
+    internal static partial class ProgramUpdate
     {
         internal static readonly string current=Assembly.GetExecutingAssembly().Location;
         internal const string productId="QingJian.15a18e90-9bbd-490e-8f85-d3e6568bdd4b";
@@ -146,7 +146,13 @@ namespace QingJian
                     Swap(current,staged,backup,delegate{
                         VerifyFile(backup,oldHash,ReleaseFeed.Current,false);
                         VerifyFile(current,hash,version,false);
-                    });
+                        if(version>ReleaseFeed.Current)
+                        {
+                            var bytes=UpdateHistory.Read(current,32*1024*1024);
+                            ReleaseFeed.VerifyBytes(bytes,hash);
+                            InspectImage(bytes,version,false);
+                        }
+                    },oldHash,hash);
                 }
                 catch
                 {
@@ -156,25 +162,44 @@ namespace QingJian
             }
             return backup;
         }
-        internal static void Swap(string original,string next,string backup,Action verify=null)
+        static string FileDigest(string path)
+        {
+            using(var sha=SHA256.Create())
+                return BitConverter.ToString(sha.ComputeHash(UpdateHistory.Read(path,32*1024*1024))).Replace("-","");
+        }
+        internal static void Swap(string original,string next,string backup,Action verify=null,
+            string priorHash=null,string nextHash=null)
         {
             // Both renames are on the same volume. Never overwrite a new conflicting file.
+            priorHash=priorHash??FileDigest(original);
+            nextHash=nextHash??FileDigest(next);
             File.Move(original,backup);
             bool moved=false;
             try
             {
+                if(FileDigest(backup)!=priorHash)throw new IOException("原文件已变化。");
                 File.Move(next,original);moved=true;
                 if(verify!=null)verify();
             }
-            catch
+            catch(Exception failure)
             {
                 try
                 {
-                    if(moved)File.Move(original,next);
+                    if(FileDigest(backup)!=priorHash)throw new IOException("旧版备份已变化。");
+                    if(moved && File.Exists(original))
+                    {
+                        if(FileDigest(original)!=nextHash)throw new IOException("原位置的文件已变化。");
+                        File.Move(original,next);
+                    }
                     File.Move(backup,original);
+                    if(FileDigest(original)!=priorHash)throw new IOException("恢复后校验未通过。");
                 }
-                catch{throw new IOException("原文件已保留在 "+backup+"。请关闭程序后检查原位置。");}
-                throw;
+                catch(Exception recovery)
+                {
+                    throw new IOException("未能确认旧版已恢复。"+recovery.Message+
+                        "\n请核对原位置和备份路径："+backup+"\n更新失败原因："+failure.Message);
+                }
+                throw new IOException("已自动恢复并核对原程序。更新失败原因："+failure.Message);
             }
         }
     }

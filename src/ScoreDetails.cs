@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
@@ -12,6 +13,16 @@ namespace QingJian
         void StartHealthCheck()
         {
             Overview(false);ToHome();RunScan(null,false,true);
+        }
+
+        void AddHealthRetry(Sheet ui,CheckReport data)
+        {
+            if(data==null || !HealthReview.Plan(data).Any())return;
+            var result=ui.Note("");
+            result.Visibility=Visibility.Collapsed;
+            Button retry=null;
+            retry=ui.Button("只复查异常项","Link",delegate{RetryHealth(data,retry,result);});
+            retry.ToolTip="只检查异常或未能读取的评分项，不扫描文件、注册表，不改动原体检评分。";
         }
 
         void ShowScoreDetails()
@@ -33,6 +44,7 @@ namespace QingJian
                     if(data.Partial)ui.Note("上次检查未完整完成。请确认磁盘和设备连接正常后重新体检。");
                 }
                 ui.Note("体检只做检查，不会自动清理或安装驱动。");
+                AddHealthRetry(ui,data);
                 ui.Cancel();
                 ui.Button("一键体检","Main",delegate{ui.Dialog.DialogResult=true;});
                 if(ui.Show())StartHealthCheck();
@@ -50,6 +62,7 @@ namespace QingJian
             stamp.Children.Add(MachineText("上次体检    "+data.Date.ToString("yyyy-MM-dd HH:mm"),13,"#485F6D"));
             summary.Children.Add(stamp);
             ui.Add(MachinePanel(summary));
+            AddHealthRetry(ui,data);
 
             Action next=null;
             var normal=new List<string>();

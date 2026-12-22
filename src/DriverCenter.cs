@@ -83,6 +83,7 @@ namespace QingJian
                 if(reviewOnly){win.Close();return;}
                 if(wasOverview){Overview(true);return;}
                 Show("DriverPage",false);Show("DriverNav",false);Show("Toolbar",true);Show("OverviewBack",true);
+                if(healthBeforeDriver!=null){HealthOverview(healthBeforeDriver);healthBeforeDriver=null;return;}
                 Show("Results",wasResults);Show("Home",!wasResults);
             });
             ActionOf("WindowsUpdate",delegate{Open("ms-settings:windowsupdate");});
@@ -118,11 +119,12 @@ namespace QingJian
             reviewOnly=only;
             wasResults=Get<Grid>("Results").Visibility==Visibility.Visible;
             wasOverview=Get<UIElement>("Overview").Visibility==Visibility.Visible;
+            healthBeforeDriver=activeHealth;
             Overview(false);
             Show("OverviewBack",false);Show("DriverToolsBtn",!only);
             Show("Results",false);Show("Home",false);Show("Toolbar",false);
             Show("DriverPage",true);Show("DriverNav",true);
-            Btn("DriverBack").Content=only?"关闭窗口":wasOverview?"返回总览":"返回清理";
+            Btn("DriverBack").Content=only?"关闭窗口":wasOverview?"返回总览":healthBeforeDriver!=null?"返回体检":"返回清理";
             if(only)win.Title="轻检  ·  驱动更新复核";
             if(inventoryWhen==DateTime.MinValue || only) CheckDrivers(false);
             else RenderDrivers();

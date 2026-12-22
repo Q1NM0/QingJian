@@ -192,7 +192,7 @@ namespace QingJian
                 item.Protect("已保护","可能是文档、存档或其他重要资料，已自动保护。");
             }
             else if(item.Category==Category.Junk && SafeStore.InUse(item.Path))
-                item.Protect("占用中","文件可能正在使用。请关闭相关程序后重新扫描。");
+                item.Protect("占用中","文件可能正在使用。请关闭相关程序后复查。");
             if (item.Category == Category.Personal) item.InspectOnly = true;
             if (!item.ModifiedLocal.HasValue) item.InspectOnly = true;
             item.Selected = item.AutoPick;

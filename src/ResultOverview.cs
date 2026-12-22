@@ -3,6 +3,8 @@ using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
+using System.Threading;
+using System.Threading.Tasks;
 
 namespace QingJian
 {
@@ -86,6 +88,8 @@ namespace QingJian
         {
             Get<Grid>("Results").SizeChanged+=delegate{SizeResultGroups();};
             ActionOf("RepeatScan",delegate{RunScan(ctx.Options.Folder,ctx.Options.MultiDrive,false,ctx.Options.SystemOnly);});
+            ActionOf("RetryOccupied",RetryBusyFiles);
+            ActionOf("CleanupAdvice",ShowCleanupAdvice);
             ActionOf("ReturnSummary",ShowResultOverview);
             ActionOf("ResultDone",delegate{Overview(true);});
             ActionOf("AllDetails",ViewResultDetails);
@@ -95,6 +99,38 @@ namespace QingJian
                 var b=e.OriginalSource as Button;
                 if(b!=null && b.DataContext is ResultGroup)OpenResultGroup((ResultGroup)b.DataContext);
             }));
+        }
+
+        async void RetryBusyFiles()
+        {
+            if(ctx==null || busy || driverWorking || !ctx.Results.Any(f=>f.InUse))return;
+            cancel=new CancellationTokenSource();
+            var token=cancel.Token;
+            checkingFiles=true;
+            Btn("Stop").Content="停止复查";
+            Working("正在复查占用文件","仅重新核对上次被占用的文件，不会自动勾选。",true);
+            string notice;
+            try
+            {
+                var changes=await Task.Run(()=>ScanReview.RetryOccupied(ctx,token,Recycle.Eligible));
+                token.ThrowIfCancellationRequested();
+                int available=changes.Values.Count(x=>x.Selectable),held=changes.Values.Count(x=>x.InUse);
+                for(int i=0;i<ctx.Results.Count;i++)
+                {
+                    Finding next;
+                    if(!changes.TryGetValue(ctx.Results[i],out next))continue;
+                    ctx.Results[i].PropertyChanged-=Changed;
+                    ctx.Results[i]=next;
+                }
+                notice="已复查 "+changes.Count+" 个    ·    可供勾选 "+available+" 个    ·    仍占用 "+held+
+                    " 个    ·    其他已保留 "+(changes.Count-held-available)+" 个";
+            }
+            catch(OperationCanceledException){notice="已停止复查，原列表未变。";}
+            catch(Exception){notice="未能完成复查，原列表未变。请核对保护名单和数据目录后重试。";}
+            finally{checkingFiles=false;Idle();}
+            if(closeAfterCheck){closeAfterCheck=false;win.Close();return;}
+            Present();ShowResultOverview();
+            Txt("ResultScope").Text+="    ·    "+notice;
         }
 
         internal void ViewResultDetails()
@@ -184,11 +220,16 @@ namespace QingJian
                         "没有推荐删除的项目。以下 "+ctx.Results.Count.ToString("N0")+" 项均已保留。";
                 }
             }
+            if(processed && selected==0 && ctx.Operations[0].StartsWith("清理效果    ",StringComparison.Ordinal) &&
+                !ctx.Cancelled && !ctx.Incomplete)
+                reason.Text=ctx.Operations[0].Split('\n')[0];
             string scope=ctx.Options.MultiDrive?DriveNames(ctx.Options.DriveRoots)+"    ·    ":"";
             Txt("ResultScope").Text=scope+String.Format("已检查 {0:N0} 处    ·    跳过 {1:N0} 处",ctx.Visited,ctx.Skipped);
             Btn("ResultLog").Content=processed?"操作与检查记录":"检查记录";
             Btn("ResultDone").Content=selected>0?"返回首页":"完成";
             Show("ReviewCleanup",selected>0);
+            Show("RetryOccupied",items.Any(x=>x.Part==ResultPart.Occupied));
+            Show("CleanupAdvice",items.Any(x=>x.Part!=ResultPart.Personal));
         }
     }
 }

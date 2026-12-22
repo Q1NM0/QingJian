@@ -51,6 +51,9 @@ namespace QingJian
                 SafeStore.Write("health.log","history");
                 var app=new Application{ShutdownMode=ShutdownMode.OnExplicitShutdown};
                 var d=new Desktop();
+                // A second instance may have updated these after this window opened.
+                SafeStore.Write("favorites-33.txt","Disks");
+                SafeStore.Write("recent-tools-33.txt","CleanHome");
                 d.win.WindowStartupLocation=WindowStartupLocation.Manual; d.win.Left=-14000;d.win.Top=-14000;
                 d.win.ShowInTaskbar=false;d.win.Opacity=0;d.win.Show();d.win.UpdateLayout();
                 var tick=new DispatcherTimer{Interval=TimeSpan.FromMilliseconds(100)};
@@ -89,7 +92,15 @@ namespace QingJian
                 };
                 tick.Start();Click((Button)d.win.FindName("About"));
                 if(failure!=null)throw failure;
-                Check(phase==3,"did not finish");d.win.Close();app.Shutdown();
+                Check(phase==3,"did not finish");
+                Click(d.Get<Button>("ModeSwitch"));
+                foreach(var pair in new[]{new[]{"收藏","Disks"},new[]{"最近使用","CleanHome"}})
+                {
+                    Click(d.Get<WrapPanel>("ToolGroups").Children.OfType<Button>().Single(b=>Object.Equals(b.Content,pair[0])));
+                    d.win.UpdateLayout();
+                    Check(d.Get<Button>(pair[1]).IsVisible,"reload "+pair[0]+" from target folder");
+                }
+                d.win.Close();app.Shutdown();
                 Console.WriteLine("Custom install classification and WPF data migration passed: "+root);return 0;
             }
             catch(Exception ex){Console.WriteLine(ex);return 1;}
