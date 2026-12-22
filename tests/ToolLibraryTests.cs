@@ -57,7 +57,22 @@ namespace QingJian
             var app=new Application{ShutdownMode=ShutdownMode.OnExplicitShutdown};
             try{
                 SafeStore.Write("appearance.txt","dark");
-                Open(); Click("ModeSwitch");Tab("收藏");
+                Open();
+                var quick=d.Get<Button>("CleanHome");
+                Click("ModeSwitch");
+                var card=d.Get<Button>("CleanHome");
+                var firstTile=d.Get<UniformGrid>("ToolTiles").Children[0];
+                for(int i=0;i<3;i++){
+                    Click("ModeSwitch");
+                    Check(quick==d.Get<Button>("CleanHome") && quick.IsVisible && !card.IsVisible,"reuse home");
+                    Click("ModeSwitch");
+                    Check(card==d.Get<Button>("CleanHome") && card.IsVisible && !quick.IsVisible &&
+                        firstTile==d.Get<UniformGrid>("ToolTiles").Children[0],"reuse current group");
+                }
+                Tab("最近使用");Check(d.Get<FrameworkElement>("LibraryEmpty").IsVisible,"initially no history");
+                Click("ModeSwitch");Click("CleanHome");Click("OverviewBack");Click("ModeSwitch");
+                Check(d.Get<Button>("CleanHome").IsVisible,"history refreshed after home action");
+                Tab("收藏");
                 Check(d.Get<FrameworkElement>("LibraryEmpty").IsVisible,"empty state");
                 Tab("清理");Star("CleanHome");Shot("library-night");
                 Tab("文件");Star("Disks");Tab("收藏");
@@ -85,7 +100,12 @@ namespace QingJian
                 Click("SelfCheck");Check(aligned,"shared heading and wrapping commands");
                 Click("ModeSwitch");
                 var page=d.Get<FrameworkElement>("FocusPanel");
-                if(SystemParameters.ClientAreaAnimation && !SystemParameters.HighContrast)
+                Check(!page.HasAnimatedProperties && page.Opacity==1,"memory saving returns at full contrast");
+                d.win.Close();
+                SafeStore.Write(DisplaySettings.RenderFile,"system");
+                Open();Click("ModeSwitch");Click("ModeSwitch");
+                page=d.Get<FrameworkElement>("FocusPanel");
+                if(!Economy.LowSpec && SystemParameters.ClientAreaAnimation && !SystemParameters.HighContrast)
                     Check(page.HasAnimatedProperties,"page transition");
                 System.Threading.Thread.Sleep(200);Pump();Check(page.Opacity==1,"full contrast returns");
                 d.win.Close();app.Shutdown();Console.WriteLine("Tool library passed "+n);return 0;

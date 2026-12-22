@@ -147,7 +147,7 @@ namespace QingJian
         }
         void Guide()
         {
-            var ui=new Sheet(this,"轻检 3.4.1 使用说明",780);
+            var ui=new Sheet(this,"轻检 3.4.2 使用说明",780);
             using(var source=Assembly.GetExecutingAssembly().GetManifestResourceStream("Guide.txt"))
             {
                 if(source!=null)using(var r=new StreamReader(source))ui.Readable(r.ReadToEnd(),465);
@@ -253,7 +253,7 @@ namespace QingJian
             var manualHint=ui.Note("极简运行已暂停启动检查。关闭极简运行后恢复原设置。");
             manualHint.Visibility=ManualMode?Visibility.Visible:Visibility.Collapsed;
             ui.Note("打开轻检时只联网查询版本清单。发现新版会提醒你，点击更新后才下载。");
-            ui.Row("显示与性能","设置运行方式、扫描档位、主题和字号。",delegate{DisplayPage();onStart.IsEnabled=!ManualMode;onStart.IsChecked=StartupUpdateEnabled;manualHint.Visibility=ManualMode?Visibility.Visible:Visibility.Collapsed;});
+            ui.Row("显示与性能","调整省内存绘制、运行方式、扫描档位和外观。",delegate{DisplayPage();onStart.IsEnabled=!ManualMode;onStart.IsChecked=StartupUpdateEnabled;manualHint.Visibility=ManualMode?Visibility.Visible:Visibility.Collapsed;});
             ui.Row("定时体检与保护","查看计划任务，设置重要文件保护。",delegate{
                 var options=new Sheet(this,"定时体检与保护",530);
                 options.Row("定时体检","设置或停用每日检查",delegate{SchedulePage(options.Hint);});

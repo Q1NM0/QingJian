@@ -65,6 +65,7 @@ namespace QingJian
             inspect("scan-mode.txt","扫描档位",mode,true);
             inspect("runtime-31.txt","运行方式",mode,false);
             inspect("display-v3.txt","显示与提醒",Display,false);
+            inspect(DisplaySettings.RenderFile,"界面绘制",x=>x=="software" || x=="system",true);
             inspect("startup-update.txt","启动更新",x=>x=="on" || x=="off",false);
             return issues;
         }

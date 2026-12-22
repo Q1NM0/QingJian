@@ -18,7 +18,7 @@ using Microsoft.Win32;
 [assembly: AssemblyTitle("轻检")]
 [assembly: AssemblyDescription("电脑维护助手")]
 [assembly: AssemblyProduct("轻检")]
-[assembly: AssemblyVersion("3.4.1.0")]
+[assembly: AssemblyVersion("3.4.2.0")]
 [assembly: System.Runtime.InteropServices.ComVisible(false)]
 
 namespace QingJian
@@ -102,6 +102,9 @@ namespace QingJian
 
         internal Desktop()
         {
+            // Select the renderer before WPF creates its first window surface.
+            RenderOptions.ProcessRenderMode=DisplaySettings.SaveMemory ?
+                System.Windows.Interop.RenderMode.SoftwareOnly : System.Windows.Interop.RenderMode.Default;
             night=PreferredNight();
             win=(Window)Application.LoadComponent(new Uri("/Shell.xaml",UriKind.Relative));
             SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext(win.Dispatcher));

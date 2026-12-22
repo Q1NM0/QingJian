@@ -15,6 +15,8 @@ namespace QingJian
 {
     internal sealed class DisplaySettings
     {
+        internal const string RenderFile="render-342.txt";
+        internal static bool SaveMemory { get { return SafeStore.Read(RenderFile).Trim()!="system"; } }
         internal bool Compact=true,Tray,Game=true,Alerts=true;
         internal int Zoom=100,Low=10,Age=30;
         internal void Save()
@@ -76,7 +78,8 @@ namespace QingJian
         }
         void Motion(string name)
         {
-            if(!Economy.LowSpec)
+            // A full-window opacity animation makes the CPU redraw every pixel on each frame.
+            if(!Economy.LowSpec && RenderOptions.ProcessRenderMode!=System.Windows.Interop.RenderMode.SoftwareOnly)
             {
                 var panel=Get<FrameworkElement>(name);
                 panel.IsVisibleChanged+=delegate{
@@ -101,16 +104,16 @@ namespace QingJian
         void SetToolsPage(bool open)
         {
             toolsOpen=open;
-            LayoutTools();
+            LayoutTools(true);
             Get<ScrollViewer>("Overview").ScrollToTop();
         }
-        void LayoutTools()
+        void LayoutTools(bool switching=false)
         {
             Show("ProTools",toolsOpen);Show("FocusPanel",!toolsOpen);
             Show("QuickStrip",display.Compact);
             Txt("CatalogAction").Text=toolsOpen?"返回首页":"全部工具";
             Show("CatalogIcon",!toolsOpen);
-            RenderShelf();
+            RenderShelf(switching);
         }
         void FitDisplay()
         {
@@ -162,6 +165,9 @@ namespace QingJian
             runtime.SelectionChanged+=delegate{explain();};explain();
             var scanMode=pick("扫描档位",new[]{"节能","均衡","高性能"},ScanControl.LoadMode());
             ui.Note("档位设定扫描上限。扫描时 CPU 或内存占用较高会自动降速，负载降低后恢复。");
+            bool current=DisplaySettings.SaveMemory;
+            var lowMemory=check("省内存绘制（重新打开轻检后生效）",current);
+            ui.Note("用 CPU 绘制，省去整页淡入。如果滚动或缩放不流畅，可取消勾选，恢复系统默认绘制。");
             var color=pick("主题色",new[]{"松石绿","深海蓝","鸢尾紫","陶土橙","自定义"},Array.IndexOf(accents,accentHex)>=0?Array.IndexOf(accents,accentHex):4);
             var input=new TextBox{Text=accentHex,Width=134,Height=30,MaxLength=7,VerticalContentAlignment=VerticalAlignment.Center,HorizontalAlignment=HorizontalAlignment.Right};
             ui.Add(input);
@@ -188,6 +194,8 @@ namespace QingJian
             display.Compact=compact.IsChecked==true;display.Tray=tray.IsChecked==true;
             display.Game=game.IsChecked==true;display.Alerts=alerts.IsChecked==true;
             try{
+                if((lowMemory.IsChecked==true)!=current)
+                    SafeStore.Write(DisplaySettings.RenderFile,lowMemory.IsChecked==true?"software":"system");
                 ScanControl.SaveMode(scanMode.SelectedIndex);
                 SafeStore.Write("runtime-31.txt",runtime.SelectedIndex.ToString());
                 activeMode=runtime.SelectedIndex;
@@ -294,7 +302,7 @@ namespace QingJian
         {
             try
             {
-                var trayIcon=new Forms.NotifyIcon{Text="轻检 3.4.1",Icon=System.Drawing.Icon.ExtractAssociatedIcon(Assembly.GetExecutingAssembly().Location)};
+                var trayIcon=new Forms.NotifyIcon{Text="轻检 3.4.2",Icon=System.Drawing.Icon.ExtractAssociatedIcon(Assembly.GetExecutingAssembly().Location)};
                 notification=trayIcon;
                 trayIcon.ContextMenu=new Forms.ContextMenu();
                 trayIcon.ContextMenu.MenuItems.Add("打开轻检",delegate{ShowDesktop();});

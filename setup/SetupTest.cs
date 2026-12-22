@@ -177,21 +177,22 @@ namespace QingJianSetup {
             Apply(load(),true);
             Check(!Directory.Exists(target) && File.Exists(Path.Combine(parent,"other.txt")),"custom folder removed, neighbor kept");
         }
-        static void UpdateCases(int minor,int major=2)
+        static void UpdateCases(int minor,int major=2,int build=0)
         {
             // Use an isolated old-version assembly containing only metadata. No old
             // executable, task, shortcut, registry operation or real installer is run.
-            string root=Path.Combine(Root,"handoff"+major+minor,"QingJian");
-            string desktop=Path.Combine(Root,"Desktop","update"+major+minor+".lnk");
-            string menu=Path.Combine(Root,"Programs","update"+major+minor+".lnk");
+            var old=new Version(major,minor,build,0);
+            string root=Path.Combine(Root,"handoff"+old,"QingJian");
+            string desktop=Path.Combine(Root,"Desktop","update"+old+".lnk");
+            string menu=Path.Combine(Root,"Programs","update"+old+".lnk");
             Func<Package> read=()=>new Package(root,desktop,menu);
-            var empty=read();var old=new Version(major,minor,0,0);
+            var empty=read();
             Denied(()=>empty.CheckUpgrade(old),"missing installation");
             Check(!Directory.Exists(root),"upgrade never creates a target folder");
             Apply(empty,false,true,false);
             var previous=new AssemblyName("QingJian"){Version=old};
             var builder=AppDomain.CurrentDomain.DefineDynamicAssembly(previous,AssemblyBuilderAccess.Save,Root);
-            string filename="old"+major+minor+".exe";
+            string filename="old"+old+".exe";
             builder.DefineDynamicModule("QingJian",filename);
             builder.DefineVersionInfoResource("轻检",old.ToString(),"轻检","","");
             builder.Save(filename);
@@ -260,7 +261,7 @@ namespace QingJianSetup {
                 Denied(()=>verified.CheckUpgrade(old),"cannot replay upgrade");
                 Check(verified.PreviousVersion==old,"older version retained");
                 if(minor==3)Draw(verified,false,"setup-restore");
-                string migrated=Path.Combine(Root,"migrated"+major+minor,"QingJian");
+                string migrated=Path.Combine(Root,"migrated"+old,"QingJian");
                 verified.Migrate(migrated,x=>{},()=>{throw new Exception("user link must be protected");});
                 var moved=new Package(migrated,desktop,menu);
                 Check(moved.Installed && !moved.HasLink(0) && !File.Exists(p.App) && File.ReadAllText(desktop)=="customized","migrate and preserve edited shortcut");
@@ -374,6 +375,7 @@ namespace QingJianSetup {
                 if(Package.Version>new Version(3,2,0,0))UpdateCases(2,3);
                 if(Package.Version>new Version(3,3,0,0))UpdateCases(3,3);
                 if(Package.Version>new Version(3,4,0,0))UpdateCases(4,3);
+                if(Package.Version>new Version(3,4,1,0))UpdateCases(4,3,1);
                 Console.WriteLine("Setup synthetic tests passed, {0} checks. No registry or shell changes.",checks);
                 return 0;
             }catch(Exception e){Console.WriteLine(e);return 1;}

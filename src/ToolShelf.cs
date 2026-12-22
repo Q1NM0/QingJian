@@ -34,12 +34,12 @@ namespace QingJian
         }
         void EnsureTile(ToolEntry entry)
         {
-            if(entry.Button!=null)return;
+            if(entry.Button!=null && entry.Button.Parent==null){UseTile(entry.Button);return;}
             string id=entry.Id,title=entry.Title,detail=entry.Detail,icon=entry.Icon;
             var button=new Button{Name=id,Height=92,Margin=new Thickness(7,0,7,13),Padding=new Thickness(16,0,16,0),
                 Style=(Style)win.FindResource("ShelfButton"),ToolTip=detail,Tag=icon};
             System.Windows.Automation.AutomationProperties.SetName(button,title);
-            win.RegisterName(id,button);
+            UseTile(button);
             entry.Button=button;
             AllowMove(button,id);
             button.Click+=delegate{OpenEntry(entry);};
@@ -175,12 +175,32 @@ namespace QingJian
                 Foreground=Paint("#152F3B"),Margin=new Thickness(0,7,0,0)});
             t.Button.Content=body;
         }
-        void RenderShelf()
+        // The same action can appear on both pages. Route its name to the visible button.
+        void UseTile(Button button)
+        {
+            var old=win.FindName(button.Name);
+            if(old==button)return;
+            if(old!=null)win.UnregisterName(button.Name);
+            win.RegisterName(button.Name,button);
+        }
+        void RenderShelf(bool switching=false)
         {
             var simple=Get<UniformGrid>("SimpleTools");
-            simple.Children.Clear();
             var all=win.FindName("ToolTiles") as UniformGrid;
-            if(all!=null)
+            // Reuse just the shortcuts and the last group. Edits and theme changes
+            // rebuild both, and recent tools can change even while the group is hidden.
+            if(switching && !toolsOpen && simple.Children.Count>0)
+            {
+                foreach(Button quick in simple.Children)UseTile(quick);
+                return;
+            }
+            if(switching && toolsOpen && all.Children.Count>0 && groups[toolGroup]!="最近使用")
+            {
+                foreach(Grid tile in all.Children)UseTile((Button)tile.Children[0]);
+                return;
+            }
+            if(!switching || !toolsOpen)simple.Children.Clear();
+            if(all!=null && (!switching || toolsOpen))
             {
                 foreach(var tile in all.Children.OfType<Grid>())
                 {
@@ -259,7 +279,7 @@ namespace QingJian
                 new ToolEntry{Title="一键体检",Detail="检查本机并计算健康评分",Run=()=>Btn("Health").RaiseEvent(new RoutedEventArgs(Button.ClickEvent)),Group="首页"},
                 new ToolEntry{Title="全盘扫描",Detail="扫描所选固定盘",Run=()=>Btn("DashFull").RaiseEvent(new RoutedEventArgs(Button.ClickEvent)),Group="首页"},
                 new ToolEntry{Title="设置与更新",Detail="启动检查、核对版本",Run=AboutPage,Group="首页"},
-                new ToolEntry{Title="显示与性能",Detail="扫描模式 节能 极简运行 主题 颜色 提醒 字号 托盘",Run=DisplayPage,Group="首页"},
+                new ToolEntry{Title="显示与性能",Detail="省内存绘制 扫描模式 节能 极简运行 主题 颜色 提醒 字号 托盘",Run=DisplayPage,Group="首页"},
                 new ToolEntry{Title="数据存储位置",Detail="更换数据目录",Run=DataFolderPage,Group="首页"},
                 new ToolEntry{Title="检查更新",Detail="轻检在线升级",Run=UpdatePage,Group="首页"},
                 new ToolEntry{Title="体检记录",Detail="查看最近体检结果",Run=HealthLog,Group="首页",Keys="评分趋势 7天 30天"}};
